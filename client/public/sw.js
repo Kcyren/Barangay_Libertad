@@ -1,7 +1,7 @@
 // Small service worker: lets residents install the app and opens the last
 // loaded screens on a weak signal. API calls and Supabase are never cached,
 // so private data never sits in the cache.
-const CACHE = 'brgy-shell-v1';
+const CACHE = 'brgy-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/favicon.svg', '/manifest.webmanifest'])));

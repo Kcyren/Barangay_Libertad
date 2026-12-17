@@ -119,7 +119,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   return (
     <>
       <div className="flex items-center gap-2.5 border-b border-[#223e54] px-1.5 pb-6">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#a28759] text-[#d5bd8f]"><Icon name="home" className="h-[21px] w-[21px]" /></span>
+        <img src="/favicon.svg" alt="" width="44" height="44" className="h-11 w-11 shrink-0 rounded-full bg-white shadow-[0_0_0_2px_#a28759]" />
         <span className="min-w-0">
           <strong className="block truncate font-[family-name:var(--font-display)] text-[0.9rem] tracking-tight text-white">{s?.barangay_name ?? 'Barangay Libertad'}</strong>
           <small className="block truncate text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#a7b6bd]">{[s?.municipality, s?.province].filter(Boolean).join(', ') || 'Community portal'}</small>
