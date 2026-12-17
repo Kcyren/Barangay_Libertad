@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { SaverImage } from '../components/SaverImage';
 import { Link, useParams } from 'react-router';
 import { api, errorMessage } from '../lib/api';
 import { supabase } from '../lib/supabase';
@@ -416,7 +417,7 @@ export function ChatRoomPage() {
                         <MessageText text={m.body} names={names} />
                         {m.attachment?.url && (m.attachment.mime?.startsWith('image/') ? (
                           <a href={m.attachment.url} target="_blank" rel="noreferrer">
-                            <img src={m.attachment.url} alt={m.attachment.name ?? 'Photo'} loading="lazy" className="mt-1 max-h-72 rounded-lg" />
+                            <SaverImage src={m.attachment.url} alt={m.attachment.name ?? 'Photo'} className="mt-1 max-h-72 rounded-lg" />
                           </a>
                         ) : (
                           <a href={m.attachment.url} target="_blank" rel="noreferrer" className="mt-1 block underline">

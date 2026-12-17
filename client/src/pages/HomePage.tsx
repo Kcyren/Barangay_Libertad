@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { Alert, PageHeader } from '../components/ui';
 import { formatDate } from '../lib/age';
 import { FeedView } from '../components/FeedView';
+import { ReverifyPrompt } from '../components/LightExtras';
 
 function StatusPanel() {
   const { me } = useAuth();
@@ -83,6 +84,7 @@ export function HomePage() {
     <div className="space-y-6">
       <PageHeader title={s?.barangay_name ?? 'Barangay'} subtitle={place || undefined} />
       <CheckinPrompt />
+      <ReverifyPrompt />
       {session ? (
         <StatusPanel />
       ) : (
@@ -110,6 +112,16 @@ export function HomePage() {
             </p>
           )}
         </div>
+        {me?.profile?.status === 'verified' && (
+          <Link to="/services" className="card block hover:bg-brand-soft">
+            <h2 className="text-lg font-semibold">Services</h2>
+            <p className="mt-1 text-muted">Request a clearance or certificate, report a problem, register for programs.</p>
+          </Link>
+        )}
+        <Link to="/community" className="card block hover:bg-brand-soft">
+          <h2 className="text-lg font-semibold">Community</h2>
+          <p className="mt-1 text-muted">Events, health center, polls, projects, ordinances and more.</p>
+        </Link>
         <Link to="/officials" className="card block hover:bg-brand-soft">
           <h2 className="text-lg font-semibold">Officials directory</h2>
           <p className="mt-1 text-muted">Barangay officials, SK, Tanod and Health Center staff.</p>

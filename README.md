@@ -1,6 +1,6 @@
 # Barangay Libertad system
 
-Web app for verified residents (kabarangay) to read announcements, see their officials and chat, with admin-only posting. Built in phases from the feature plan. **Phase 1 (foundation)**, **Phase 2 (announcement feeds)** and **Phase 3 (chats and safety)** are done.
+Web app for verified residents (kabarangay) to read announcements, see their officials and chat, with admin-only posting. Built in phases from the feature plan. All five phases are built: foundation, announcement feeds, chats and safety, resident services, and the optional extras.
 
 - `client/`: React + Vite + TypeScript + Tailwind CSS
 - `server/`: Node.js + Express API. Every write goes through it, and it checks roles on the server.
@@ -10,7 +10,7 @@ Web app for verified residents (kabarangay) to read announcements, see their off
 
 1. **Database.** In the Supabase dashboard, open SQL Editor and run each file in `supabase/migrations/` in order (or `supabase db push` with the Supabase CLI).
 2. **Auth.** In Authentication > URL Configuration, set the Site URL to `http://localhost:5173` and add `http://localhost:5173/**` to Redirect URLs. To use Google sign-in, enable the Google provider under Authentication > Providers.
-3. **Environment.** Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env`, then fill in the values from Project Settings > API. The service role key goes in the server file only.
+3. **Environment.** `server/.env` and `client/.env` are already created with blank values (they are git-ignored). Each line has a comment saying where to find the value in Supabase (Project Settings > API). The service role key goes in the server file only. The `.env.example` files are the same template and are committed.
 4. **Install and seed.**
    ```sh
    npm install
@@ -92,3 +92,36 @@ Run `supabase/migrations/20261217000300_phase3_chats_safety.sql`. If you use a S
 - Phase 4: run each payout as a program in Programs and distributions, with the date, venue, what-to-bring checklist (National ID, 3 photocopies with 3 signatures) and claim tracking. Each beneficiary sees only their own listing.
 
 More programs (for example Walang Gutom) are added as rows in `assistance_programs`.
+
+## Migrations (run in this order)
+
+1. `20261217000000_phase1_foundation.sql`
+2. `20261217000100_assistance_programs.sql`
+3. `20261217000200_phase2_feeds.sql`
+4. `20261217000300_phase3_chats_safety.sql`
+5. `20261217000400_phase4_services.sql`
+6. `20261217000500_phase5_extras.sql`
+
+## Deploying
+
+- **Client on Vercel.** Import the repo, set the Root Directory to `client`, build command `npm run build`, output `dist`. Add the three `VITE_...` variables from `client/.env.example`. `client/vercel.json` sends every page route to `index.html`.
+- **API.** Any Node host (Render, Railway, Fly). Root `server`, build `npm install && npm run build`, start `npm start`. Paste the variables from `server/.env.example`; set `CLIENT_ORIGIN` to the Vercel address, and set the client's `VITE_API_URL` to the API address.
+- **Supabase Auth.** Add the Vercel address to Site URL and Redirect URLs.
+- **Daily job.** Schedule `POST <api>/api/jobs/daily` once a day with header `X-Job-Secret: <JOB_SECRET>` (Render cron job, GitHub Actions, or cron-job.org). It sends expiry and program reminders, expires no-shows, sends re-verification reminders, and writes CSV backups to the private `exports` bucket.
+
+## Phase 4: resident services
+
+- **Request engine.** Barangay clearance plus 18 more types (residency, indigency, first-time jobseeker, permits, blotter copy, Barangay ID, and more) as settings rows: form fields, purposes, fee with history, exemptions with proof, what to bring, validity and print template. Statuses run from submitted to released. The fee is locked on approval. The release checklist (ID, fee and OR number, signature and thumbmark, dry seal) must be complete before release. Every print and reprint is logged. A QR check page at `/verify/:code` confirms a document. Residents can request again, request a replacement (the old one is marked void), and drafts are saved on the device (never for private types).
+- **Resident reports.** Sira, garbage, peace and order, blotter, health, requests and suggestions, with up to 3 photos and location. Each goes to the right office, which can assign it, add internal notes, attach an after photo, merge duplicates and flag false reports. Blotters are visible only to Barangay Admins and the assigned official, with a quiet warning when the respondent repeats. Only suggestions can be anonymous. There is a daily limit.
+- **Programs and distributions.** Target groups and age rules, slots and a waitlist, upload-before and bring-on-the-day requirements, and claim codes with QR. The claim desk has a camera scan where supported, blocks double claims and enforces one per household. Announcing creates a post, a group chat message and notifications in one step. No-shows expire after the deadline, and there is CSV export.
+- **Contact an official.** A small inbox: residents start conversations and officials only reply. Messages from minors go to the office inbox and are audited. Officials can turn Contact off (messages then go to the office admins) and set an auto-reply. There is a daily limit and blocking.
+- **Confidential desk (VAWC / protection orders).** Only holders of the `vawc_desk` role see these requests, not even the Super Admin without the role. Every view is audited, the resident's notification says only Received, and the page has a quick exit (Esc).
+- **Assisted desk, monthly summary (CSV), daily backups, offline banner.**
+
+## Phase 5: optional extras
+
+The Super Admin turns each module on or off under **Admin > Optional modules**. The same page holds the service settings: daily limits, hotlines, re-verification period and pickup slot size.
+
+Events calendar (facility bookings cannot overlap), health center schedule and appointment slots, polls, volunteer sign-up with hours, assembly attendance by profile QR, service feedback (1–5), pet registration and drive notices, transparency board, projects tracker (linked reports are resolved and their reporters told when a project is done), ordinances library, jobs board (an admin checks each post; it can be shared to the Youth chat), household tagging (used for one-claim-per-household), purok leaders (`/purok`), pickup time slots, announcement read counts, residency re-verification, data-saver mode, and an installable app (PWA).
+
+**SMS** is not built in because it costs money per message. To add it, send texts from the server's `notify`/alert code through a provider such as Semaphore or Twilio, with the key in `server/.env`.

@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase';
 import { formatDate } from '../lib/age';
 import type { Preferences } from '../lib/types';
 import { Alert, PageHeader, StatusBadge } from '../components/ui';
+import { HouseholdSettings, MyQrCode, PetSettings } from './community/ResidentExtras';
+import { ReverifyPrompt } from '../components/LightExtras';
 
 const SIZES: { value: Preferences['text_size']; label: string; sample: string }[] = [
   { value: 'normal', label: 'Normal', sample: 'text-base' },
@@ -51,6 +53,10 @@ function AccessibilitySettings() {
       <label className="flex min-h-11 items-center gap-3">
         <input type="checkbox" className="h-5 w-5" checked={prefs.high_contrast} onChange={(e) => save({ high_contrast: e.target.checked })} />
         <span>High contrast (stronger colors and outlines)</span>
+      </label>
+      <label className="flex min-h-11 items-center gap-3">
+        <input type="checkbox" className="h-5 w-5" checked={prefs.data_saver} onChange={(e) => save({ data_saver: e.target.checked })} />
+        <span>Data saver (photos load only when tapped)</span>
       </label>
       <label className="flex min-h-11 items-center gap-3">
         <input type="checkbox" className="h-5 w-5" checked={prefs.email_notifications ?? true} onChange={(e) => save({ email_notifications: e.target.checked })} />
@@ -241,9 +247,13 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Settings" />
+      <ReverifyPrompt />
       <AccessibilitySettings />
       <MyDetails />
       <ParentSettings />
+      <MyQrCode />
+      <HouseholdSettings />
+      <PetSettings />
       <AvailabilitySettings />
       <PasswordSettings />
     </div>

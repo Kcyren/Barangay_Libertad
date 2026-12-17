@@ -46,6 +46,12 @@ adminRouter.get('/admin/dashboard', requireRole(...ADMIN_ROLES, 'vawc_desk'), as
     result.open_resident_reports = await count(rr);
     result.open_messages = await count(db.from('contact_threads').select('id', head).in('office_id', offices).eq('status', 'open'));
   }
+  if (hasRole(req, 'barangay_admin')) {
+    const { count: reverify } = await db.from('profiles').select('id', head).not('reverify_submitted_at', 'is', null);
+    result.reverify_submitted = reverify ?? 0;
+    const { count: jobs } = await db.from('job_posts').select('id', head).eq('status', 'pending');
+    result.jobs_pending = jobs ?? 0;
+  }
   if (holdsRole(req, 'vawc_desk')) {
     result.open_protection = await count(db.from('protection_requests').select('id', head).in('status', ['received', 'in_progress']));
   }
@@ -507,3 +513,24 @@ adminRouter.put('/admin/settings', superAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+
+// Service settings (Super Admin): limits, hotlines, re-verification, pickup slots.
+const serviceSettingsSchema = z.object({
+  report_daily_limit: z.number().int().min(1).max(50),
+  contact_daily_limit: z.number().int().min(1).max(20),
+  hotlines: z.array(z.object({ name: z.string().trim().min(2).max(80), number: z.string().trim().min(3).max(40) })).max(20),
+  reverify_months: z.number().int().min(3).max(60).nullable(),
+  pickup_slot_minutes: z.number().int().min(10).max(240),
+  pickup_slot_capacity: z.number().int().min(1).max(200),
+});
+
+adminRouter.get('/admin/settings/services', superAdmin, async (_req, res) => {
+  res.json(check(await db.from('barangay_settings').select('report_daily_limit, contact_daily_limit, hotlines, reverify_months, pickup_slot_minutes, pickup_slot_capacity').eq('id', 1).single()));
+});
+
+adminRouter.put('/admin/settings/services', superAdmin, async (req, res) => {
+  const input = parse(serviceSettingsSchema, req.body);
+  check(await db.from('barangay_settings').update(input).eq('id', 1));
+  await audit(req, 'settings.services_updated', { type: 'barangay_settings', id: '1' }, input);
+  res.json({ ok: true });
+});

@@ -26,6 +26,7 @@ function applyToDocument(prefs: Partial<Preferences>) {
   const root = document.documentElement;
   root.dataset.textSize = prefs.text_size ?? 'normal';
   root.dataset.contrast = prefs.high_contrast ? 'high' : 'normal';
+  root.dataset.dataSaver = prefs.data_saver ? 'on' : 'off';
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

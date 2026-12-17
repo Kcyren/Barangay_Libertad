@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { SaverImage } from './SaverImage';
 import { Link } from 'react-router';
 import { CATEGORY_LABELS, type Post, type PostCategory } from '../lib/types';
 import { fileSize, formatDateTime, timeAgo } from '../lib/age';
@@ -45,9 +46,7 @@ export function Attachments({ post }: { post: Post }) {
       {images.length > 0 && (
         <div className={`grid gap-2 ${images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {images.map((a) => (
-            <a key={a.id} href={a.url!} target="_blank" rel="noreferrer">
-              <img src={a.url!} alt={a.file_name} loading="lazy" className="max-h-96 w-full rounded-lg border border-line bg-canvas object-cover" />
-            </a>
+            <SaverImage key={a.id} href={a.url!} src={a.url!} alt={a.file_name} className="max-h-96 w-full rounded-lg border border-line bg-canvas object-cover" />
           ))}
         </div>
       )}

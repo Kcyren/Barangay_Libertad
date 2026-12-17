@@ -7,6 +7,7 @@ import type { Comment, Post } from '../lib/types';
 import { Attachments, PostMeta, RichText } from '../components/PostCard';
 import { Alert, Spinner } from '../components/ui';
 import { ReportButton } from '../components/ReportButton';
+import { PostReads } from '../components/LightExtras';
 
 type Detail = { post: Post; comments: Comment[]; can_comment: boolean };
 
@@ -73,6 +74,7 @@ export function PostPage() {
         <p className="text-sm text-muted">{formatDateTime(post.publish_at)}</p>
         <div className="mt-3"><RichText text={post.body} /></div>
         <Attachments post={post} />
+        <PostReads postId={post.id} canManage={post.can_manage} />
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
           {post.can_manage && <Link to={`/admin/posts/${post.id}/edit`} className="btn-secondary">Edit post</Link>}
           {!post.can_manage && me?.profile?.status === 'verified' && <ReportButton type="post" id={post.id} className="ml-auto" />}

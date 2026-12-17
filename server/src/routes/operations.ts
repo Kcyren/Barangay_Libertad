@@ -10,6 +10,7 @@ import { parse } from '../lib/validate.js';
 import { audit, notifyMany } from '../lib/audit.js';
 import { csv, isStaff } from '../lib/staff.js';
 import { expireNoShows, programReminders } from './programs.js';
+import { reverifyReminders } from './extras.js';
 
 /** Assisted desk search, monthly summary, the daily job and CSV backups. */
 export const operationsRouter = Router();
@@ -250,6 +251,7 @@ operationsRouter.post('/jobs/daily', async (req, res, next) => {
     expiry_reminders: await expiryReminders(),
     program_reminders: await programReminders(),
     expired_registrations: await expireNoShows(),
+    reverify_reminders: await reverifyReminders(),
     exports: await writeExports(),
   };
   await audit(req, 'job.daily', { type: 'job', id: null }, result);

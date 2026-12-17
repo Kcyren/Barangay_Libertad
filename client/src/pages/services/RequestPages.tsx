@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { FeedbackBox, PickupPicker } from '../community/ResidentExtras';
 import { AssistedBanner, Field, peso, QrImage, ServiceStatus, Timeline, useAssisted, type TimelineItem } from '../../components/services';
 
 export type FormFieldDef = { key: string; label: string; type: 'text' | 'textarea' | 'number' | 'date' | 'select'; options?: string[]; required?: boolean };
@@ -328,6 +329,7 @@ export function RequestDetailPage() {
               <p className="mt-2"><span className="font-semibold">Fee:</span> {r.fee && r.fee > 0 ? `${peso(r.fee)}, paid at the hall` : 'No fee due'}</p>
             </div>
           </div>
+          <PickupPicker requestId={r.id} />
           {data.what_to_bring.length > 0 && (
             <div>
               <p className="font-semibold">Bring</p>
@@ -358,6 +360,7 @@ export function RequestDetailPage() {
         {r.assisted && <p className="text-sm text-muted">Filed at the barangay hall with staff help.</p>}
       </div>
 
+      {['released', 'denied'].includes(r.raw_status) && <FeedbackBox targetType="request" targetId={r.id} />}
       <section>
         <h2 className="mb-2 text-lg font-semibold">Timeline</h2>
         <Timeline items={data.events} />

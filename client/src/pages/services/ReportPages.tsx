@@ -5,6 +5,7 @@ import { api, errorMessage } from '../../lib/api';
 import { fitPhoto } from '../../lib/image';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { FeedbackBox } from '../community/ResidentExtras';
 import { AssistedBanner, Field, ServiceStatus, Timeline, useAssisted, type TimelineItem } from '../../components/services';
 
 export const REPORT_CATEGORIES: Record<string, { label: string; hint: string }> = {
@@ -312,6 +313,7 @@ export function ReportDetailPage() {
         </div>
       )}
       {data.can_handle && <HandlePanel data={data} onDone={load} />}
+      {!data.can_handle && ['resolved', 'closed', 'rejected'].includes(r.status) && <FeedbackBox targetType="report" targetId={r.id} />}
       <section>
         <h2 className="mb-2 text-lg font-semibold">Updates</h2>
         <Timeline items={data.timeline} names={data.actor_names} />

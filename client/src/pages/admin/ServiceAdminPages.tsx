@@ -275,7 +275,7 @@ type Registration = {
 type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 
 /** Camera QR scan where the browser supports it; manual code entry always works. */
-function Scanner({ onCode }: { onCode: (code: string) => void }) {
+export function Scanner({ onCode }: { onCode: (code: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [on, setOn] = useState(false);
   const supported = typeof window !== 'undefined' && 'BarcodeDetector' in window;

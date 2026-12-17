@@ -16,7 +16,9 @@ type Counts = Partial<Record<
   | 'pending_requests'
   | 'open_resident_reports'
   | 'open_messages'
-  | 'open_protection',
+  | 'open_protection'
+  | 'reverify_submitted'
+  | 'jobs_pending',
   number
 >>;
 
@@ -55,6 +57,14 @@ export function DashboardPage() {
     manages && { to: '/admin/stats', label: 'Monthly summary' },
     hasRole('barangay_admin') && { to: '/admin/request-types', label: 'Request types and fees' },
     hasRole('barangay_admin') && { to: '/admin/exports', label: 'Backups' },
+    manages && { to: '/admin/community', label: 'Community tools' },
+    hasRole('barangay_admin') && { to: '/admin/households', label: 'Households' },
+    hasRole('barangay_admin', 'health_admin') && { to: '/admin/pets', label: 'Pets' },
+    hasRole('barangay_admin') && { to: '/admin/pickup-slots', label: 'Pickup slots' },
+    hasRole('barangay_admin') && { to: '/admin/purok-leaders', label: 'Purok leaders' },
+    hasRole('barangay_admin') && { to: '/admin/reverify', label: 'Address re-verification' },
+    hasRole('barangay_admin') && { to: '/admin/feedback', label: 'Service feedback' },
+    hasRole('super_admin') && { to: '/admin/features', label: 'Optional modules' },
     (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/posts/new', label: 'New post' },
     (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/posts', label: 'Posts' },
     hasRole('barangay_admin') && { to: '/admin/verifications', label: 'Verify residents' },
@@ -78,6 +88,8 @@ export function DashboardPage() {
           <Stat label="Open resident reports" value={counts.open_resident_reports} to="/admin/resident-reports" highlight />
           <Stat label="Unanswered messages" value={counts.open_messages} to="/admin/inbox" highlight />
           <Stat label="Confidential requests" value={counts.open_protection} to="/admin/protection" highlight />
+          <Stat label="Address proofs to check" value={counts.reverify_submitted} to="/admin/reverify" highlight />
+          <Stat label="Job posts to check" value={counts.jobs_pending} to="/admin/community?tab=jobs" highlight />
           <Stat label="Pending verifications" value={counts.pending_verifications} to="/admin/verifications" highlight />
           <Stat label="Verified residents" value={counts.verified_residents} />
           <Stat label="New sign-ups this week" value={counts.new_signups_this_week} />

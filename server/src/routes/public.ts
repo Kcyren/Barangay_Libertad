@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db, publicPhotoUrl } from '../supabase.js';
 import { check } from '../lib/errors.js';
 import { inTerm } from '../lib/terms.js';
+import { featureFlags } from '../lib/features.js';
 
 export const publicRouter = Router();
 
@@ -18,7 +19,7 @@ publicRouter.get('/public/bootstrap', async (_req, res) => {
     // Program names only (never who is enrolled), for post audiences.
     db.from('assistance_programs').select('id, name, short_name').eq('is_active', true).order('name'),
   ]);
-  res.json({ settings: check(settings), puroks: check(puroks), offices: check(offices), feeds: check(feeds), programs: check(programs) });
+  res.json({ settings: check(settings), puroks: check(puroks), offices: check(offices), feeds: check(feeds), programs: check(programs), features: await featureFlags() });
 });
 
 /** Officials directory: current terms only, office contact details only. */

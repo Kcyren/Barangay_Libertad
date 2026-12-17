@@ -77,6 +77,7 @@ export interface Bootstrap {
   feeds: { id: string; name: string; slug: string; is_barangay_wide: boolean }[];
   programs: { id: string; name: string; short_name: string | null }[];
   puroks: { id: string; name: string }[];
+  features?: Record<string, boolean>;
   offices: (OfficeRef & { description: string | null; hotline: string | null; office_hours: string | null })[];
 }
 

@@ -56,6 +56,25 @@ const ProgramDeskPage = lazy(() => import('./pages/admin/ServiceAdminPages').the
 const ProgramsManagePage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ProgramsManagePage })));
 const ProtectionPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ProtectionPage })));
 const ResidentReportsQueuePage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ResidentReportsQueuePage })));
+const CommunityPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.CommunityPage })));
+const EventsPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.EventsPage })));
+const HealthPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.HealthPage })));
+const PollsPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.PollsPage })));
+const VolunteersPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.VolunteersPage })));
+const JobsPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.JobsPage })));
+const ProjectsPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.ProjectsPage })));
+const ProjectDetailPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.ProjectDetailPage })));
+const TransparencyPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.TransparencyPage })));
+const OrdinancesPage = lazy(() => import('./pages/community/CommunityPages').then((m) => ({ default: m.OrdinancesPage })));
+const CommunityAdminPage = lazy(() => import('./pages/admin/CommunityAdminPages').then((m) => ({ default: m.CommunityAdminPage })));
+const FeaturesPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.FeaturesPage })));
+const HouseholdsPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.HouseholdsPage })));
+const PetsAdminPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PetsAdminPage })));
+const FeedbackPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.FeedbackPage })));
+const PickupSlotsPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PickupSlotsPage })));
+const PurokLeadersPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PurokLeadersPage })));
+const PurokPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PurokPage })));
+const ReverifyPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.ReverifyPage })));
 const StatsPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage })));
 
 /** Logged-out visitors see the landing page; signed-in users without a profile finish it first. */
@@ -96,6 +115,17 @@ export function App() {
             <Route path="contact" element={<RequireAuth><ContactPage /></RequireAuth>} />
             <Route path="contact/:id" element={<RequireAuth><ContactThreadPage /></RequireAuth>} />
             <Route path="help" element={<HelpPage />} />
+            <Route path="community" element={<CommunityPage />} />
+            <Route path="community/events" element={<EventsPage />} />
+            <Route path="community/health" element={<HealthPage />} />
+            <Route path="community/polls" element={<RequireAuth><PollsPage /></RequireAuth>} />
+            <Route path="community/volunteer" element={<RequireAuth><VolunteersPage /></RequireAuth>} />
+            <Route path="community/jobs" element={<RequireAuth><JobsPage /></RequireAuth>} />
+            <Route path="community/projects" element={<ProjectsPage />} />
+            <Route path="community/projects/:id" element={<ProjectDetailPage />} />
+            <Route path="community/transparency" element={<TransparencyPage />} />
+            <Route path="community/ordinances" element={<OrdinancesPage />} />
+            <Route path="purok" element={<RequireAuth><PurokPage /></RequireAuth>} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="rules" element={<RulesPage />} />
             <Route path="login" element={<LoginPage />} />
@@ -127,6 +157,14 @@ export function App() {
             <Route path="admin/desk" element={<RequireAuth><DeskPage /></RequireAuth>} />
             <Route path="admin/stats" element={<RequireAuth><RequireAnyAdmin><StatsPage /></RequireAnyAdmin></RequireAuth>} />
             <Route path="admin/exports" element={<RequireAuth><RequireRole roles={['barangay_admin']}><ExportsPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/community" element={<RequireAuth><RequireAnyAdmin><CommunityAdminPage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/features" element={<RequireAuth><RequireRole roles={['super_admin']}><FeaturesPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/households" element={<RequireAuth><RequireRole roles={['barangay_admin']}><HouseholdsPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/pets" element={<RequireAuth><RequireRole roles={['barangay_admin', 'health_admin']}><PetsAdminPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/feedback" element={<RequireAuth><RequireRole roles={['barangay_admin']}><FeedbackPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/pickup-slots" element={<RequireAuth><RequireRole roles={['barangay_admin']}><PickupSlotsPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/purok-leaders" element={<RequireAuth><RequireRole roles={['barangay_admin']}><PurokLeadersPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/reverify" element={<RequireAuth><RequireRole roles={['barangay_admin']}><ReverifyPage /></RequireRole></RequireAuth>} />
             <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
             <Route path="admin/settings" element={<RequireAuth><RequireRole roles={['super_admin']}><BarangaySettingsPage /></RequireRole></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />

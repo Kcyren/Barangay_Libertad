@@ -10,6 +10,7 @@ import { parse } from '../lib/validate.js';
 import { audit, notify, notifyMany } from '../lib/audit.js';
 import { removeFiles, saveFile, signedUrls } from '../lib/files.js';
 import { csv, subjectFor } from '../lib/staff.js';
+import { householdOf } from './extras.js';
 
 /** Programs and distributions: school supplies, relief packs, vaccination, 4Ps payouts. */
 export const programsRouter = Router();
@@ -532,9 +533,15 @@ programsRouter.post('/manage/registrations/:id/claim', async (req, res) => {
   if (missing.length) throw badRequest(`Check first: ${missing.map((m) => m.item_text).join(', ')}`);
 
   if (p.claim_limit === 'household') {
-    // Until households are tagged, one household = same address in the same purok.
-    const person = (await namesFor([reg.user_id])).get(reg.user_id)!;
+    // Tagged households first; otherwise the same address in the same purok.
     const claimed = check(await db.from('program_registrations').select('user_id').eq('program_id', p.id).eq('status', 'claimed')) as { user_id: string }[];
+    const myHouse = await householdOf(reg.user_id);
+    if (myHouse) {
+      for (const c of claimed) {
+        if ((await householdOf(c.user_id)) === myHouse) throw conflict('This household already claimed.');
+      }
+    }
+    const person = (await namesFor([reg.user_id])).get(reg.user_id)!;
     const others = await namesFor(claimed.map((c) => c.user_id));
     const key = (x: { address: string; purok_id: string | null }) => `${x.purok_id}|${x.address.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
     const hit = [...others.values()].find((o) => key(o) === key(person));

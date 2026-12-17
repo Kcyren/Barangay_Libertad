@@ -16,3 +16,10 @@ createRoot(document.getElementById('root')!).render(
     )}
   </StrictMode>,
 );
+
+// Installable app (PWA). Only in production builds so development reloads stay simple.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}

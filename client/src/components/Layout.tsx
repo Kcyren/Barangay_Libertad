@@ -59,6 +59,9 @@ export function Layout() {
               Services
             </NavLink>
           )}
+          <NavLink to="/community" className={linkClass}>
+            Community
+          </NavLink>
           {me?.profile?.status === 'verified' && (
             <NavLink to="/chats" className={linkClass}>
               Chats
