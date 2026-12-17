@@ -6,6 +6,7 @@ import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { peso } from '../../components/services';
 import { useFeature } from '../../lib/useFeature';
 import { useLang } from '../../lib/i18n';
+import { useAuth } from '../../context/AuthContext';
 
 const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -170,7 +171,7 @@ function EntryList({ entries, onVoid }: { entries: Entry[]; onVoid?: (e: Entry) 
   );
 }
 
-// Validated default categorical slots 1 and 2 (dataviz palette): money in = blue, money out = orange.
+// Validated default categorical slots 1 and 2 (dataviz palette): receipts = blue, disbursements = orange.
 const IN_COLOR = '#257de0';
 const OUT_COLOR = '#f47230';
 
@@ -185,61 +186,106 @@ function monthly(entries: Entry[]) {
   return rows;
 }
 
-/** Grouped bars, one pair per month. Hover or focus a bar for the exact amount. */
-function MonthlyChart({ entries }: { entries: Entry[] }) {
+/** ₱1.2M, ₱850K, ₱900: short labels for the chart scale. */
+function short(n: number) {
+  if (n >= 1_000_000) return `₱${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M`;
+  if (n >= 1_000) return `₱${Math.round(n / 1_000)}K`;
+  return `₱${Math.round(n)}`;
+}
+/** A round top for the scale: 1, 2, 2.5 or 5 times a power of ten. */
+function niceMax(v: number) {
+  if (v <= 0) return 1000;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v) ?? 10 * p;
+}
+
+/** Grouped bars, one pair per month, on a peso scale. Hover, tap or focus a month for the amounts. */
+function MonthlyChart({ entries, year }: { entries: Entry[]; year: number }) {
   const { t } = useLang();
   const rows = monthly(entries);
-  const max = Math.max(1, ...rows.flatMap((r) => [r.income, r.expense]));
-  const [hover, setHover] = useState<string | null>(null);
+  const top = niceMax(Math.max(...rows.flatMap((r) => [r.income, r.expense])));
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => top * f);
+  const [hover, setHover] = useState<number | null>(null);
+  const now = new Date();
+  const future = (i: number) => year > now.getFullYear() || (year === now.getFullYear() && i > now.getMonth());
+  const h = hover === null ? null : rows[hover]!;
   return (
     <figure className="card">
-      <figcaption className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold">{t('Money in and out each month', 'Pumasok at lumabas na pera bawat buwan')}</span>
-        <span className="flex gap-4 text-sm">
-          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: IN_COLOR }} />{t('In', 'Pumasok')}</span>
-          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: OUT_COLOR }} />{t('Out', 'Lumabas')}</span>
+      <figcaption className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <span>
+          <span className="block font-bold">{t('Monthly receipts and disbursements', 'Buwanang pumasok at lumabas na pera')}</span>
+          <span className="block text-xs text-muted">{t(`Fiscal year ${year}, in Philippine pesos`, `Taong piskal ${year}, sa piso`)}</span>
+        </span>
+        <span className="flex gap-4 text-xs font-semibold text-muted">
+          <span className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: IN_COLOR }} />{t('Receipts (in)', 'Pumasok')}</span>
+          <span className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: OUT_COLOR }} />{t('Disbursements (out)', 'Lumabas')}</span>
         </span>
       </figcaption>
-      <div className="relative">
-        <p className="h-5 text-sm text-muted" aria-live="polite">{hover ?? ''}</p>
-        <div className="flex h-44 items-end gap-1 border-b border-line sm:gap-2" role="img" aria-label={t('Bar chart of money in and out per month. The table below has the same numbers.', 'Bar chart ng pera bawat buwan. Nasa table sa ibaba ang parehong numero.')}>
-          {rows.map((r) => (
-            <div key={r.month} className="flex h-full flex-1 items-end justify-center gap-[2px]">
-              {(['income', 'expense'] as const).map((k) => {
-                const v = r[k];
-                const label = `${r.month}: ${k === 'income' ? t('in', 'pumasok') : t('out', 'lumabas')} ${peso(v)}`;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-label={label}
-                    onMouseEnter={() => setHover(label)}
-                    onFocus={() => setHover(label)}
-                    onMouseLeave={() => setHover(null)}
-                    className="relative h-full w-full max-w-4 cursor-default"
-                  >
-                    <span
-                      className="absolute inset-x-0 bottom-0 rounded-t"
-                      style={{ height: `${v > 0 ? Math.max(2, (v / max) * 100) : 0}%`, background: k === 'income' ? IN_COLOR : OUT_COLOR }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+
+      <div className="grid grid-cols-[48px_1fr] gap-2">
+        <div className="relative h-56" aria-hidden>
+          {ticks.map((v) => (
+            <span key={v} className="absolute right-0 text-[0.65rem] tabular-nums text-muted" style={{ bottom: `${(v / top) * 100}%`, transform: 'translateY(50%)' }}>{short(v)}</span>
           ))}
         </div>
-        <div className="mt-1 flex gap-1 text-center text-[0.65rem] text-muted sm:gap-2">
-          {rows.map((r) => <span key={r.month} className="flex-1">{r.month.slice(0, 3)}</span>)}
+        <div className="relative h-56" onMouseLeave={() => setHover(null)}>
+          {ticks.map((v) => (
+            <span key={v} aria-hidden className={`absolute inset-x-0 border-t ${v === 0 ? 'border-[#9fb0ba]' : 'border-dashed border-line'}`} style={{ bottom: `${(v / top) * 100}%` }} />
+          ))}
+          <div className="absolute inset-0 flex" role="group" aria-label={t('Bar chart of money in and out per month. The table below has the same numbers.', 'Bar chart ng pera bawat buwan. Nasa table sa ibaba ang parehong numero.')}>
+            {rows.map((r, i) => (
+              <div key={r.month} className={`relative h-full flex-1 rounded-t-md transition-colors ${hover === i ? 'bg-brand-soft/70' : ''}`}>
+                {(['income', 'expense'] as const).map((k, j) => (
+                  <span
+                    key={k}
+                    aria-hidden
+                    className="absolute bottom-0 w-[30%] max-w-[18px] rounded-t-[4px]"
+                    style={{
+                      [j === 0 ? 'right' : 'left']: 'calc(50% + 1px)',
+                      height: `${r[k] > 0 ? Math.max(1.5, (r[k] / top) * 100) : 0}%`,
+                      background: k === 'income' ? IN_COLOR : OUT_COLOR,
+                      opacity: hover === null || hover === i ? 1 : 0.45,
+                    }}
+                  />
+                ))}
+                <button
+                  type="button"
+                  aria-label={`${r.month}: ${t('in', 'pumasok')} ${peso(r.income)}, ${t('out', 'lumabas')} ${peso(r.expense)}`}
+                  onMouseEnter={() => setHover(i)}
+                  onFocus={() => setHover(i)}
+                  onBlur={() => setHover(null)}
+                  onClick={() => setHover(hover === i ? null : i)}
+                  className="absolute inset-0 cursor-default rounded-t-md outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                />
+              </div>
+            ))}
+          </div>
+          {h && hover !== null && (
+            <div
+              className="pointer-events-none absolute top-1 z-10 min-w-44 rounded-xl border border-line bg-surface p-3 text-xs shadow-lg"
+              style={{ left: `${((hover + 0.5) / 12) * 100}%`, transform: `translateX(${hover > 8 ? '-100%' : hover < 3 ? '0' : '-50%'})` }}
+            >
+              <p className="mb-1.5 font-bold text-ink">{h.month} {year}</p>
+              <p className="flex justify-between gap-4"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: IN_COLOR }} />{t('In', 'Pumasok')}</span><b className="tabular-nums">{peso(h.income)}</b></p>
+              <p className="flex justify-between gap-4"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: OUT_COLOR }} />{t('Out', 'Lumabas')}</span><b className="tabular-nums">{peso(h.expense)}</b></p>
+              <p className="mt-1 flex justify-between gap-4 border-t border-line pt-1"><span>{t('Net', 'Natira')}</span><b className="tabular-nums">{peso(h.income - h.expense)}</b></p>
+            </div>
+          )}
+        </div>
+        <span />
+        <div className="flex">
+          {rows.map((r, i) => <span key={r.month} className={`flex-1 text-center text-[0.65rem] font-semibold ${future(i) ? 'text-[#b3c0c7]' : 'text-muted'}`}>{r.month.slice(0, 3)}</span>)}
         </div>
       </div>
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-brand">{t('Show as a table', 'Ipakita bilang table')}</summary>
+
+      <details className="mt-4 text-sm">
+        <summary className="cursor-pointer font-semibold text-brand">{t('Show as a table', 'Ipakita bilang table')}</summary>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-left">
-            <thead><tr className="text-muted"><th className="py-1">{t('Month', 'Buwan')}</th><th className="text-right">{t('In', 'Pumasok')}</th><th className="text-right">{t('Out', 'Lumabas')}</th></tr></thead>
+          <table className="w-full text-left tabular-nums">
+            <thead><tr className="text-xs uppercase tracking-wider text-muted"><th className="py-1.5">{t('Month', 'Buwan')}</th><th className="text-right">{t('Receipts', 'Pumasok')}</th><th className="text-right">{t('Disbursements', 'Lumabas')}</th><th className="text-right">{t('Net', 'Natira')}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.month} className="border-t border-line"><td className="py-1">{r.month}</td><td className="text-right">{peso(r.income)}</td><td className="text-right">{peso(r.expense)}</td></tr>
+                <tr key={r.month} className="border-t border-line"><td className="py-1.5">{r.month}</td><td className="text-right">{peso(r.income)}</td><td className="text-right">{peso(r.expense)}</td><td className="text-right font-semibold">{peso(r.income - r.expense)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -249,27 +295,121 @@ function MonthlyChart({ entries }: { entries: Entry[] }) {
   );
 }
 
-/** Horizontal bars for one side (in or out), largest first, with the amount and share written out. */
-function CategoryBars({ title, list, color, total }: { title: string; list: Report['by_category']; color: string; total: number }) {
+/** One side of the statement: each category with its share bar, amount and percent, and a total line. */
+function StatementSide({ title, sub, list, color, total, totalLabel }: { title: string; sub: string; list: Report['by_category']; color: string; total: number; totalLabel: string }) {
   const { t } = useLang();
-  const max = Math.max(1, ...list.map((c) => c.total));
   return (
-    <section className="card">
-      <h3 className="mb-3 font-semibold">{title}</h3>
-      {list.length === 0 && <p className="text-sm text-muted">{t('Nothing recorded yet.', 'Wala pang naitala.')}</p>}
-      <ul className="space-y-3">
-        {list.map((c) => (
-          <li key={c.category} title={`${c.category}: ${peso(c.total)} (${c.count})`}>
-            <div className="flex justify-between gap-2 text-sm">
-              <span className="min-w-0 truncate">{c.category}</span>
-              <span className="shrink-0 font-semibold">{peso(c.total)} <span className="font-normal text-muted">· {total > 0 ? Math.round((c.total / total) * 100) : 0}%</span></span>
-            </div>
-            <div className="mt-1 h-2.5 rounded bg-canvas">
-              <div className="h-full rounded" style={{ width: `${Math.max(2, (c.total / max) * 100)}%`, background: color }} />
-            </div>
-          </li>
-        ))}
-      </ul>
+    <section className="card overflow-hidden p-0">
+      <header className="flex items-center gap-3 border-b border-line px-5 py-4">
+        <span aria-hidden className="h-8 w-1.5 rounded-full" style={{ background: color }} />
+        <span>
+          <span className="block font-bold">{title}</span>
+          <span className="block text-xs text-muted">{sub}</span>
+        </span>
+      </header>
+      {list.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-muted">{t('Nothing recorded for this period.', 'Walang naitala sa panahong ito.')}</p>
+      ) : (
+        <table className="w-full text-sm tabular-nums">
+          <thead>
+            <tr className="text-left text-[0.68rem] uppercase tracking-wider text-muted">
+              <th className="px-5 py-2 font-semibold">{t('Particulars', 'Detalye')}</th>
+              <th className="px-2 py-2 text-right font-semibold">{t('Amount', 'Halaga')}</th>
+              <th className="w-16 px-5 py-2 text-right font-semibold">%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((c) => {
+              const share = total > 0 ? (c.total / total) * 100 : 0;
+              return (
+                <tr key={c.category} className="border-t border-line align-top" title={`${c.count} ${t(c.count === 1 ? 'entry' : 'entries', 'tala')}`}>
+                  <td className="px-5 py-2.5">
+                    <span className="block text-ink">{c.category}</span>
+                    <span className="mt-1.5 block h-1.5 rounded-full bg-canvas"><span className="block h-full rounded-full" style={{ width: `${Math.max(1.5, share)}%`, background: color }} /></span>
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-semibold text-ink">{peso(c.total)}</td>
+                  <td className="px-5 py-2.5 text-right text-muted">{share < 1 && share > 0 ? '<1' : Math.round(share)}%</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-ink/70">
+              <td className="px-5 py-3 font-bold uppercase tracking-wide text-ink">{totalLabel}</td>
+              <td className="px-2 py-3 text-right font-bold text-ink">{peso(total)}</td>
+              <td className="px-5 py-3 text-right font-semibold text-muted">100%</td>
+            </tr>
+          </tfoot>
+        </table>
+      )}
+    </section>
+  );
+}
+
+/** Every entry as a ledger: date, particulars, reference, money in, money out. */
+function Ledger({ entries }: { entries: Entry[] }) {
+  const { t } = useLang();
+  const [all, setAll] = useState(false);
+  const [kind, setKind] = useState<'all' | 'income' | 'expense'>('all');
+  const list = entries.filter((e) => kind === 'all' || e.kind === kind);
+  const shown = all ? list : list.slice(0, 25);
+  return (
+    <section className="card overflow-hidden p-0">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <span>
+          <span className="block font-bold">{t('Book of entries', 'Talaan ng lahat ng entry')}</span>
+          <span className="block text-xs text-muted">{t(`${list.length} entries, newest first. No resident names are shown.`, `${list.length} tala, pinakabago muna. Walang pangalan ng residente.`)}</span>
+        </span>
+        <div className="flex rounded-full border border-line p-0.5 text-xs font-semibold no-print" role="group" aria-label={t('Show', 'Ipakita')}>
+          {([['all', t('All', 'Lahat')], ['income', t('In', 'Pumasok')], ['expense', t('Out', 'Lumabas')]] as const).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`rounded-full px-3 py-1.5 ${kind === k ? 'bg-brand text-on-brand' : 'text-muted hover:text-ink'}`}>{l}</button>
+          ))}
+        </div>
+      </header>
+      {list.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-muted">{t('Nothing recorded for this period.', 'Walang naitala sa panahong ito.')}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-sm tabular-nums">
+            <thead>
+              <tr className="bg-canvas text-left text-[0.68rem] uppercase tracking-wider text-muted">
+                <th className="px-5 py-2 font-semibold">{t('Date', 'Petsa')}</th>
+                <th className="px-2 py-2 font-semibold">{t('Particulars', 'Detalye')}</th>
+                <th className="px-2 py-2 font-semibold">{t('Ref. / OR no.', 'Ref. / OR no.')}</th>
+                <th className="px-2 py-2 text-right font-semibold">{t('In', 'Pumasok')}</th>
+                <th className="px-5 py-2 text-right font-semibold">{t('Out', 'Lumabas')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((e) => (
+                <tr key={e.id} className={`border-t border-line align-top ${e.voided_at ? 'text-muted' : ''}`}>
+                  <td className="whitespace-nowrap px-5 py-2.5">{formatDate(e.entry_date)}</td>
+                  <td className="px-2 py-2.5">
+                    <span className={`block ${e.voided_at ? 'line-through' : 'text-ink'}`}>{e.description}</span>
+                    <span className="block text-xs text-muted">
+                      {e.category}
+                      {e.payee_or_source && ` · ${e.kind === 'income' ? t('from', 'mula') : t('to', 'para kay')} ${e.payee_or_source}`}
+                      {e.automatic && ` · ${t('recorded automatically', 'kusang naitala')}`}
+                    </span>
+                    {e.voided_at && <span className="block text-xs font-semibold text-danger">{t('Voided', 'Na-void')}: {e.void_reason}</span>}
+                    {e.receipt_url && <a href={e.receipt_url} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand underline">{t('View receipt', 'Tingnan ang resibo')}</a>}
+                  </td>
+                  <td className="px-2 py-2.5 text-xs">{e.reference_no ?? '—'}</td>
+                  <td className="px-2 py-2.5 text-right font-semibold">{e.kind === 'income' && <span className={e.voided_at ? 'line-through' : 'text-ink'}>{peso(e.amount)}</span>}</td>
+                  <td className="px-5 py-2.5 text-right font-semibold">{e.kind === 'expense' && <span className={e.voided_at ? 'line-through' : 'text-ink'}>({peso(e.amount)})</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {list.length > 25 && (
+        <div className="border-t border-line px-5 py-3 no-print">
+          <button type="button" className="text-sm font-semibold text-brand underline" onClick={() => setAll((v) => !v)}>
+            {all ? t('Show fewer', 'Ipakita ang mas kaunti') : t(`Show all ${list.length} entries`, `Ipakita ang lahat ng ${list.length} tala`)}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -277,18 +417,18 @@ function CategoryBars({ title, list, color, total }: { title: string; list: Repo
 function Change({ now, before }: { now: number; before: number | null }) {
   const { t } = useLang();
   if (before === null) return null;
-  if (before === 0) return <p className="mt-1 text-xs text-muted">{t('No record last year', 'Walang tala noong nakaraang taon')}</p>;
+  if (before === 0) return <p className="mt-2 text-xs text-muted">{t('No record last year', 'Walang tala noong nakaraang taon')}</p>;
   const pct = Math.round(((now - before) / before) * 100);
   return (
-    <p className="mt-1 text-xs text-muted">
-      {pct === 0 ? t('Same as last year', 'Pareho noong nakaraang taon') : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% ${t('vs last year', 'kumpara noong nakaraang taon')} (${peso(before)})`}
+    <p className="mt-2 text-xs text-muted">
+      {pct === 0 ? t('Same as last year', 'Pareho noong nakaraang taon') : <><b className="text-ink">{pct > 0 ? '▲' : '▼'} {Math.abs(pct)}%</b> {t('vs last year', 'kumpara noong nakaraang taon')} ({peso(before)})</>}
     </p>
   );
 }
 
 const GLOSSARY: [string, string, string][] = [
-  ['Money in (income)', 'Pera na pumasok', 'Money the barangay received: its share from the national government (NTA), tax shares, fees, donations and grants. / Perang natanggap ng barangay: bahagi mula sa national government (NTA), buwis, bayarin, donasyon at grants.'],
-  ['Money out (expense)', 'Pera na lumabas', 'Money the barangay paid out: honoraria, supplies, repairs, aid and projects. / Perang ginastos ng barangay: honoraria, gamit, pagkukumpuni, tulong at proyekto.'],
+  ['Receipts (money in)', 'Pumasok na pera', 'Money the barangay received: its share from the national government (NTA), tax shares, fees, donations and grants. / Perang natanggap ng barangay: bahagi mula sa national government (NTA), buwis, bayarin, donasyon at grants.'],
+  ['Disbursements (money out)', 'Lumabas na pera', 'Money the barangay paid out: honoraria, supplies, repairs, aid and projects. / Perang ginastos ng barangay: honoraria, gamit, pagkukumpuni, tulong at proyekto.'],
   ['NTA (National Tax Allotment)', 'NTA', "The barangay's share of national taxes, its biggest source of money. / Bahagi ng barangay sa buwis ng bansa; pinakamalaking pinagkukunan ng pera."],
   ['20% Development Fund', '20% Development Fund', 'At least 20% of the NTA must go to development projects like roads and drainage. / Hindi bababa sa 20% ng NTA ay para sa mga proyekto gaya ng kalsada at kanal.'],
   ['SK Fund', 'SK Fund', '10% of the barangay budget is set aside for youth programs run by the Sangguniang Kabataan. / 10% ng budget ng barangay ay para sa mga programa ng kabataan (SK).'],
@@ -298,9 +438,12 @@ const GLOSSARY: [string, string, string][] = [
   ['Voided entry', 'Na-void na tala', 'A mistake that was corrected. It is never erased, so anyone can check it. / Maling tala na itinama. Hindi ito binubura para masuri ng lahat.'],
 ];
 
+const kpiValue = 'mt-1 font-[family-name:var(--font-display)] text-2xl font-bold tabular-nums tracking-tight text-ink sm:text-[1.7rem]';
+
 export function FundsPage() {
   const on = useFeature();
   const { t, lang } = useLang();
+  const { bootstrap } = useAuth();
   const period = usePeriod();
   const { data, error, query } = useReport(period.year, period.month);
   const [prev, setPrev] = useState<Report['totals'] | null>(null);
@@ -311,79 +454,90 @@ export function FundsPage() {
   }, [period.year, period.month]);
 
   if (!on('funds')) return <Alert>{t('This page is turned off.', 'Naka-off ang pahinang ito.')}</Alert>;
-  const income = data?.by_category.filter((c) => c.kind === 'income') ?? [];
-  const expense = data?.by_category.filter((c) => c.kind === 'expense') ?? [];
-  const label = period.month ? `${MONTHS[Number(period.month) - 1]} ${period.year}` : String(period.year);
+  const s = bootstrap?.settings;
+  const income = (data?.by_category.filter((c) => c.kind === 'income') ?? []).sort((a, b) => b.total - a.total);
+  const expense = (data?.by_category.filter((c) => c.kind === 'expense') ?? []).sort((a, b) => b.total - a.total);
+  const label = period.month ? `${MONTHS[Number(period.month) - 1]} ${period.year}` : t(`Fiscal year ${period.year}`, `Taong piskal ${period.year}`);
+  const place = [s?.municipality, s?.province].filter((x): x is string => !!x && !x.startsWith('Sample')).join(', ');
+  const used = data && data.totals.income > 0 ? Math.round((data.totals.expense / data.totals.income) * 100) : null;
+  const latest = data?.entries.reduce<string | null>((m, e) => (!m || e.entry_date > m ? e.entry_date : m), null);
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-3xl border-l-4 border-[#c6a676] bg-gradient-to-br from-[#18394e] to-[#10263c] text-white shadow-[0_18px_40px_-20px_rgba(16,38,60,0.55)]">
-        <div className="px-5 py-8 sm:px-8 sm:py-10">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] opacity-80">{t('Transparency board', 'Transparency board')} · {label}</p>
-          <h1 className="mt-2 max-w-2xl text-3xl font-bold leading-tight sm:text-4xl">
-            {t('Where the barangay’s money comes from and where it goes.', 'Saan galing at saan napupunta ang pera ng barangay.')}
-          </h1>
-          <p className="mt-3 max-w-2xl opacity-90">
-            {t('Every peso recorded by the barangay, in plain words. Anyone can view, print and download this, no account needed.', 'Bawat pisong naitala ng barangay, sa simpleng salita. Puwedeng tingnan, i-print at i-download ng kahit sino, kahit walang account.')}
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2 no-print">
-            <a className="inline-flex min-h-11 items-center rounded-xl bg-[#e9dcc0] px-4 text-sm font-bold text-[#203a47]" href={`${apiBase}/api/funds?${query}&format=csv`} download>{t('Download (CSV / Excel)', 'I-download (CSV / Excel)')}</a>
-            <button type="button" className="inline-flex min-h-11 items-center rounded-xl border border-white/40 px-4 font-semibold" onClick={() => window.print()}>{t('Print one-page summary', 'I-print ang buod')}</button>
+      {/* Official header, like the board posted at the hall */}
+      <section className="overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_18px_40px_-24px_rgba(16,38,60,0.45)]">
+        <div className="h-1.5 bg-[linear-gradient(90deg,#0038a8_0_33.3%,#fcd116_33.3%_66.6%,#ce1126_66.6%)]" aria-hidden />
+        <div className="flex flex-col gap-5 px-5 py-6 sm:flex-row sm:items-center sm:px-8 sm:py-7">
+          <img src="/favicon.svg" alt="" width="88" height="88" className="h-20 w-20 shrink-0 sm:h-[88px] sm:w-[88px]" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-muted">{t('Republic of the Philippines', 'Republika ng Pilipinas')}{place && ` · ${place}`}</p>
+            <p className="mt-0.5 font-[family-name:var(--font-display)] text-lg font-bold text-ink">{s?.barangay_name ?? 'Barangay Libertad'}</p>
+            <h1 className="mt-2 font-[family-name:var(--font-display)] text-2xl font-extrabold leading-tight tracking-tight text-brand sm:text-3xl">{t('Full Disclosure Board', 'Full Disclosure Board')}</h1>
+            <p className="text-sm font-semibold text-ink">{t('Statement of Receipts and Disbursements', 'Ulat ng Pumasok at Lumabas na Pera')} · {label}</p>
+          </div>
+          <div className="flex shrink-0 flex-col gap-2 no-print sm:items-end">
+            <a className="btn-primary min-h-11" href={`${apiBase}/api/funds?${query}&format=csv`} download>{t('Download (CSV / Excel)', 'I-download (CSV / Excel)')}</a>
+            <button type="button" className="btn-secondary min-h-11" onClick={() => window.print()}>{t('Print this statement', 'I-print ang ulat')}</button>
           </div>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-canvas px-5 py-3 sm:px-8 no-print">
+          <PeriodPicker {...period} />
+          <p className="text-xs text-muted">
+            {t('Open to everyone, no account needed.', 'Bukas sa lahat, walang account na kailangan.')}{' '}
+            <a href="#glossary" className="font-semibold text-brand underline">{t('What do these words mean?', 'Ano ang ibig sabihin ng mga salita?')}</a>
+          </p>
+        </div>
       </section>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <PeriodPicker {...period} />
-        <a href="#glossary" className="text-sm text-brand underline">{t('What do these words mean?', 'Ano ang ibig sabihin ng mga salitang ito?')}</a>
-      </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
       {!data && !error && <Spinner />}
       {data && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="card border-t-4" style={{ borderTopColor: IN_COLOR }}>
-              <p className="eyebrow">{t('Money in', 'Pumasok na pera')}</p>
-              <p className="stat-value mt-1">{peso(data.totals.income)}</p>
+              <p className="eyebrow">{t('Total receipts', 'Kabuuang pumasok')}</p>
+              <p className={kpiValue}>{peso(data.totals.income)}</p>
               <Change now={data.totals.income} before={prev?.income ?? null} />
             </div>
             <div className="card border-t-4" style={{ borderTopColor: OUT_COLOR }}>
-              <p className="eyebrow">{t('Money out', 'Lumabas na pera')}</p>
-              <p className="stat-value mt-1">{peso(data.totals.expense)}</p>
+              <p className="eyebrow">{t('Total disbursements', 'Kabuuang lumabas')}</p>
+              <p className={kpiValue}>{peso(data.totals.expense)}</p>
               <Change now={data.totals.expense} before={prev?.expense ?? null} />
             </div>
             <div className="card border-t-4 border-t-ink">
-              <p className="eyebrow">{t('Left (in minus out)', 'Natira (pumasok bawas lumabas)')}</p>
-              <p className="stat-value mt-1">{peso(data.totals.difference)}</p>
-              <p className="mt-1 text-xs text-muted">{t('For this period only, not the bank balance.', 'Para sa panahong ito lamang, hindi ang laman ng bangko.')}</p>
+              <p className="eyebrow">{t('Net (in less out)', 'Natira (pumasok bawas lumabas)')}</p>
+              <p className={kpiValue}>{peso(data.totals.difference)}</p>
+              <p className="mt-2 text-xs text-muted">{t('For this period only, not the bank balance.', 'Para sa panahong ito lamang, hindi ang laman ng bangko.')}</p>
+            </div>
+            <div className="card border-t-4 border-t-gold">
+              <p className="eyebrow">{t('Spent of what came in', 'Nagastos mula sa pumasok')}</p>
+              <p className={kpiValue}>{used === null ? '—' : `${used}%`}</p>
+              {used !== null && <span className="mt-3 block h-1.5 rounded-full bg-canvas"><span className="block h-full rounded-full bg-gold" style={{ width: `${Math.min(100, used)}%` }} /></span>}
             </div>
           </div>
 
-          <div className="card bg-brand-soft">
-            <h2 className="font-semibold">{t('How to read this page', 'Paano basahin ang pahinang ito')}</h2>
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-              <li>{t('Pick a year or month above.', 'Pumili ng taon o buwan sa itaas.')}</li>
-              <li>{t('The three cards show the totals. The arrows compare with last year.', 'Ang tatlong card ang kabuuan. Ang arrow ay paghahambing sa nakaraang taon.')}</li>
-              <li>{t('The bars show where money came from and where it went, biggest first.', 'Ipinapakita ng mga bar kung saan galing at saan napunta ang pera, mula pinakamalaki.')}</li>
-              <li>{t('The list at the bottom has every entry, with receipts when available.', 'Nasa ibaba ang bawat tala, kasama ang resibo kung mayroon.')}</li>
-            </ol>
+          {!period.month && <MonthlyChart entries={data.entries} year={period.year} />}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <StatementSide title={t('Receipts', 'Pumasok na pera')} sub={t('Where the money came from', 'Saan galing ang pera')} list={income} color={IN_COLOR} total={data.totals.income} totalLabel={t('Total receipts', 'Kabuuan')} />
+            <StatementSide title={t('Disbursements', 'Lumabas na pera')} sub={t('Where the money went', 'Saan napunta ang pera')} list={expense} color={OUT_COLOR} total={data.totals.expense} totalLabel={t('Total disbursements', 'Kabuuan')} />
           </div>
 
-          {!period.month && <MonthlyChart entries={data.entries} />}
+          <Ledger entries={data.entries} />
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <CategoryBars title={t('Where the money came from', 'Saan galing ang pera')} list={income} color={IN_COLOR} total={data.totals.income} />
-            <CategoryBars title={t('Where the money went', 'Saan napunta ang pera')} list={expense} color={OUT_COLOR} total={data.totals.expense} />
-          </div>
-
-          <section className="no-print">
-            <h2 className="mb-2 text-lg font-semibold">{t('Every entry', 'Lahat ng tala')}</h2>
-            <EntryList entries={data.entries} />
-            <p className="mt-3 text-xs text-muted">
-              {t('Document fees are added automatically when a document is released (no names are shown). Mistakes are never erased: they are marked "Voided" with the reason.', 'Awtomatikong naidadagdag ang bayad sa dokumento kapag na-release ito (walang pangalang ipinapakita). Hindi binubura ang mali: minamarkahan itong "Voided" kasama ang dahilan.')}
-            </p>
-          </section>
+          <p className="text-xs text-muted">
+            {t('Posted under the Full Disclosure Policy. Figures come from the barangay\'s recorded entries', 'Ipinaskil ayon sa Full Disclosure Policy. Galing ang mga numero sa naitalang entry ng barangay')}
+            {latest && <> · {t('latest entry', 'huling tala')} {formatDate(latest)}</>}.{' '}
+            {t('Document fees are added automatically when a document is released (no names are shown). Mistakes are never erased: they are marked "Voided" with the reason.', 'Awtomatikong naidadagdag ang bayad sa dokumento kapag na-release ito (walang pangalan). Hindi binubura ang mali: minamarkahan itong "Voided" kasama ang dahilan.')}
+          </p>
+          {s?.punong_barangay_name && (
+            <div className="hidden print:mt-10 print:flex print:justify-end">
+              <div className="w-64 border-t border-ink pt-1 text-center text-sm">
+                <b>{s.punong_barangay_name}</b>
+                <span className="block text-xs">Punong Barangay</span>
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -393,27 +547,27 @@ export function FundsPage() {
           { to: '/community/projects', title: t('Projects', 'Mga proyekto'), text: t('Roads, drainage and buildings: status and photos.', 'Kalsada, kanal at gusali: kalagayan at larawan.') },
           { to: '/community/ordinances', title: t('Ordinances', 'Mga ordinansa'), text: t('Ordinances and resolutions passed by the council.', 'Mga ordinansa at resolusyon ng konseho.') },
         ].map((c) => (
-          <Link key={c.to} to={c.to} className="card block hover:bg-brand-soft">
-            <p className="font-semibold">{c.title}</p>
+          <Link key={c.to} to={c.to} className="card group block transition hover:-translate-y-px hover:border-brand/40 hover:shadow">
+            <p className="font-bold text-ink">{c.title} <span aria-hidden className="inline-block text-brand transition group-hover:translate-x-0.5">→</span></p>
             <p className="mt-1 text-sm text-muted">{c.text}</p>
           </Link>
         ))}
       </section>
 
-      <section id="fees" className="card">
-        <h2 className="mb-3 text-lg font-semibold">{t('What needs payment and what is free', 'Ano ang may bayad at ano ang libre')}</h2>
+      <section id="fees" className="card no-print">
+        <h2 className="mb-3 text-lg font-bold">{t('Fees: what needs payment and what is free', 'Bayarin: ano ang may bayad at ano ang libre')}</h2>
         <FeesList />
       </section>
 
-      <section id="glossary" className="card">
-        <h2 className="mb-3 text-lg font-semibold">{t('Words to know', 'Mga salitang dapat malaman')}</h2>
-        <dl className="grid gap-4 sm:grid-cols-2">
+      <section id="glossary" className="card no-print">
+        <h2 className="mb-3 text-lg font-bold">{t('Words to know', 'Mga salitang dapat malaman')}</h2>
+        <dl className="grid gap-3 sm:grid-cols-2">
           {GLOSSARY.map(([en, fil, text]) => {
             const [enText, filText] = text.split(' / ');
             return (
-              <div key={en}>
-                <dt className="font-semibold">{lang === 'fil' ? fil : en}</dt>
-                <dd className="text-sm text-muted">{lang === 'fil' ? filText : enText}</dd>
+              <div key={en} className="rounded-xl bg-canvas p-3">
+                <dt className="font-semibold text-ink">{lang === 'fil' ? fil : en}</dt>
+                <dd className="mt-0.5 text-sm text-muted">{lang === 'fil' ? filText : enText}</dd>
               </div>
             );
           })}
