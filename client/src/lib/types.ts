@@ -10,6 +10,7 @@ export const ROLE_LABELS: Record<RoleName, string> = {
 };
 
 export interface Preferences {
+  email_notifications?: boolean;
   text_size: 'normal' | 'large' | 'xlarge';
   high_contrast: boolean;
   data_saver: boolean;
@@ -140,4 +141,76 @@ export interface Comment {
   author_name: string;
   is_mine: boolean;
   can_delete: boolean;
+}
+
+export interface ChatSummary {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  mode: 'open' | 'admins_only';
+  role: 'member' | 'moderator';
+  unread: number;
+  last_message_at: string | null;
+  notifications_muted: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender_id: string | null;
+  sender_name: string;
+  body: string;
+  deleted: boolean;
+  attachment: { name: string | null; mime: string | null; size: number | null; url: string | null } | null;
+  mentions_me: boolean;
+  pinned: boolean;
+  created_at: string;
+  is_mine: boolean;
+  can_delete: boolean;
+}
+
+export interface ChatDetail {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  mode: 'open' | 'admins_only';
+  slow_mode_seconds: number;
+  role: 'member' | 'moderator';
+  can_manage: boolean;
+  can_send: boolean;
+  muted_until: string | null;
+  notifications_muted: boolean;
+  pinned: ChatMessage[];
+}
+
+export interface ChatMember {
+  user_id: string;
+  name: string;
+  role: 'member' | 'moderator';
+  added_by_hand: boolean;
+  assigned_moderator: boolean;
+  muted_until: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  reference_id: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface ActiveAlerts {
+  alerts: { id: string; title: string; body: string; publish_at: string; expires_at: string | null }[];
+  calamity: {
+    id: string;
+    type: string;
+    title: string;
+    started_at: string;
+    can_view_board: boolean;
+    my_checkin: { status: 'safe' | 'need_help'; note: string | null; location: string | null; evacuation_center: string | null; updated_at: string } | null;
+  } | null;
 }

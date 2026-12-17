@@ -31,7 +31,7 @@ function AccessibilitySettings() {
 
   return (
     <section className="card space-y-5" aria-labelledby="a11y">
-      <h2 id="a11y" className="text-lg font-semibold">Text and display</h2>
+      <h2 id="a11y" className="text-lg font-semibold">Display and notifications</h2>
       <fieldset>
         <legend className="field-label">Text size</legend>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -51,6 +51,10 @@ function AccessibilitySettings() {
       <label className="flex min-h-11 items-center gap-3">
         <input type="checkbox" className="h-5 w-5" checked={prefs.high_contrast} onChange={(e) => save({ high_contrast: e.target.checked })} />
         <span>High contrast (stronger colors and outlines)</span>
+      </label>
+      <label className="flex min-h-11 items-center gap-3">
+        <input type="checkbox" className="h-5 w-5" checked={prefs.email_notifications ?? true} onChange={(e) => save({ email_notifications: e.target.checked })} />
+        <span>Email me about my account and emergency alerts</span>
       </label>
       <p role="status" className="text-sm text-muted">{status}</p>
     </section>

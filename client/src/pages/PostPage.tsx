@@ -6,6 +6,7 @@ import { formatDateTime, timeAgo } from '../lib/age';
 import type { Comment, Post } from '../lib/types';
 import { Attachments, PostMeta, RichText } from '../components/PostCard';
 import { Alert, Spinner } from '../components/ui';
+import { ReportButton } from '../components/ReportButton';
 
 type Detail = { post: Post; comments: Comment[]; can_comment: boolean };
 
@@ -72,11 +73,10 @@ export function PostPage() {
         <p className="text-sm text-muted">{formatDateTime(post.publish_at)}</p>
         <div className="mt-3"><RichText text={post.body} /></div>
         <Attachments post={post} />
-        {post.can_manage && (
-          <div className="mt-4 border-t border-line pt-3">
-            <Link to={`/admin/posts/${post.id}/edit`} className="btn-secondary">Edit post</Link>
-          </div>
-        )}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          {post.can_manage && <Link to={`/admin/posts/${post.id}/edit`} className="btn-secondary">Edit post</Link>}
+          {!post.can_manage && me?.profile?.status === 'verified' && <ReportButton type="post" id={post.id} className="ml-auto" />}
+        </div>
       </article>
 
       <section id="comments" aria-labelledby="comments-title" className="card space-y-4">
@@ -92,11 +92,14 @@ export function PostPage() {
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-semibold">{c.author_name}</span>
                 <time className="text-muted" dateTime={c.created_at} title={formatDateTime(c.created_at)}>{timeAgo(c.created_at)}</time>
-                {c.can_delete && (
-                  <button className="ml-auto min-h-11 px-2 text-sm text-danger underline" onClick={() => removeComment(c)}>
-                    {c.is_mine ? 'Delete' : 'Remove'}
-                  </button>
-                )}
+                <span className="ml-auto flex">
+                  {!c.is_mine && <ReportButton type="comment" id={c.id} />}
+                  {c.can_delete && (
+                    <button className="min-h-11 px-2 text-sm text-danger underline" onClick={() => removeComment(c)}>
+                      {c.is_mine ? 'Delete' : 'Remove'}
+                    </button>
+                  )}
+                </span>
               </div>
               <RichText text={c.body} />
             </li>

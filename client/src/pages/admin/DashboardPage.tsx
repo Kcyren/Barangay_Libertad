@@ -10,7 +10,9 @@ type Counts = Partial<Record<
   | 'verified_residents'
   | 'new_signups_this_week'
   | 'rejected_awaiting_resubmission'
-  | 'suspended_accounts',
+  | 'suspended_accounts'
+  | 'open_reports'
+  | 'posts_this_week',
   number
 >>;
 
@@ -45,6 +47,9 @@ export function DashboardPage() {
     hasRole('barangay_admin') && { to: '/admin/users', label: 'Accounts' },
     hasRole('barangay_admin') && { to: '/admin/programs', label: '4Ps and assistance programs' },
     (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/officials', label: 'Officials directory' },
+    hasRole('barangay_admin') && { to: '/admin/alerts', label: '⚠️ Emergency alert' },
+    { to: '/admin/reports', label: 'Reports' },
+    hasRole('super_admin') && { to: '/admin/audit', label: 'Audit log' },
     hasRole('super_admin') && { to: '/admin/settings', label: 'Barangay settings' },
   ].filter(Boolean) as { to: string; label: string }[];
 
@@ -60,6 +65,8 @@ export function DashboardPage() {
           <Stat label="New sign-ups this week" value={counts.new_signups_this_week} />
           <Stat label="Rejected, waiting for resubmission" value={counts.rejected_awaiting_resubmission} />
           <Stat label="Suspended accounts" value={counts.suspended_accounts} />
+          <Stat label="Open reports" value={counts.open_reports} to="/admin/reports" highlight />
+          <Stat label="Posts this week" value={counts.posts_this_week} />
           <Stat label="Officials listed" value={counts.officials_listed} />
         </div>
       )}

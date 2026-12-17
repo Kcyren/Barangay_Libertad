@@ -30,3 +30,18 @@ export async function notify(
     .insert({ user_id: userId, type, title, body, reference_id: referenceId });
   if (error) console.error('notification failed', type, error.message);
 }
+
+/** One notification for many people (for example an emergency alert), in batches. */
+export async function notifyMany(
+  userIds: string[],
+  type: string,
+  title: string,
+  body: string,
+  referenceId: string | null = null,
+): Promise<void> {
+  for (let i = 0; i < userIds.length; i += 500) {
+    const rows = userIds.slice(i, i + 500).map((user_id) => ({ user_id, type, title, body, reference_id: referenceId }));
+    const { error } = await db.from('notifications').insert(rows);
+    if (error) console.error('bulk notification failed', type, error.message);
+  }
+}

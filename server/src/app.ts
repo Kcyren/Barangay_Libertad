@@ -10,6 +10,10 @@ import { meRouter } from './routes/me.js';
 import { adminRouter } from './routes/admin.js';
 import { officialsRouter } from './routes/officials.js';
 import { postsRouter } from './routes/posts.js';
+import { chatsRouter } from './routes/chats.js';
+import { reportsRouter } from './routes/reports.js';
+import { alertsRouter } from './routes/alerts.js';
+import { searchRouter } from './routes/search.js';
 
 export function createApp() {
   const app = express();
@@ -25,7 +29,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
-  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter);
+  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter, chatsRouter, reportsRouter, alertsRouter, searchRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });

@@ -19,7 +19,7 @@ meRouter.get('/me', requireAuth, async (req, res) => {
   let programs: unknown[] = [];
   if (ctx.profile) {
     const [prefs, ver, pur, progs] = await Promise.all([
-      db.from('user_preferences').select('text_size, high_contrast, data_saver, language').eq('user_id', ctx.userId).maybeSingle(),
+      db.from('user_preferences').select('text_size, high_contrast, data_saver, language, email_notifications').eq('user_id', ctx.userId).maybeSingle(),
       db
         .from('verification_requests')
         .select('id, status, reason, id_type, created_at, reviewed_at')
@@ -173,6 +173,7 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
 });
 
 const preferencesSchema = z.object({
+  email_notifications: z.boolean().optional(),
   text_size: z.enum(['normal', 'large', 'xlarge']).optional(),
   high_contrast: z.boolean().optional(),
   data_saver: z.boolean().optional(),
@@ -185,7 +186,7 @@ meRouter.put('/me/preferences', requireAuth, requireProfile, async (req, res) =>
     await db
       .from('user_preferences')
       .upsert({ user_id: req.auth!.userId, ...input }, { onConflict: 'user_id' })
-      .select('text_size, high_contrast, data_saver, language')
+      .select('text_size, high_contrast, data_saver, language, email_notifications')
       .single(),
   );
   res.json(saved);
@@ -214,5 +215,25 @@ meRouter.put('/me/parent-claim', requireAuth, requireProfile, async (req, res) =
   const update = claimed ? { parent_claimed: true } : { parent_claimed: false, is_parent_guardian: false };
   check(await db.from('profiles').update(update).eq('id', req.auth!.userId));
   await audit(req, claimed ? 'parent.claimed' : 'parent.withdrawn', { type: 'profile', id: req.auth!.userId });
+  res.json({ ok: true });
+});
+
+/** Bell badge: unread notifications plus announcements posted since the home feed was last opened. */
+meRouter.get('/me/summary', requireAuth, requireProfile, async (req, res) => {
+  const viewer = req.auth!.userId;
+  const [unread, latest] = await Promise.all([
+    db.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', viewer).eq('is_read', false),
+    db.rpc('feed_posts', { viewer, scope: 'home', category_filter: null, before_ts: null, max_rows: 50, pinned: false }),
+  ]);
+  if (unread.error) throw new HttpError(500, 'Database error.');
+  const seen = req.auth!.profile!.feed_seen_at ? Date.parse(req.auth!.profile!.feed_seen_at) : 0;
+  const posts = (check(latest) as { publish_at: string; author_id: string | null }[]).filter(
+    (p) => Date.parse(p.publish_at) > seen && p.author_id !== viewer,
+  );
+  res.json({ unread_notifications: unread.count ?? 0, new_posts: posts.length });
+});
+
+meRouter.post('/me/feed-seen', requireAuth, requireProfile, async (req, res) => {
+  check(await db.from('profiles').update({ feed_seen_at: new Date().toISOString() }).eq('id', req.auth!.userId));
   res.json({ ok: true });
 });

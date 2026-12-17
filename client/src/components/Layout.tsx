@@ -1,5 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
+import { NotificationBell } from './NotificationBell';
+import { EmergencyBanner } from './EmergencyBanner';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center rounded-lg px-3 font-medium whitespace-nowrap ${
@@ -22,6 +24,11 @@ export function Layout() {
             <img src="/favicon.svg" alt="" width={32} height={32} />
             <span className="text-lg">{name}</span>
           </NavLink>
+          <div className="flex items-center gap-2">
+          <NavLink to="/search" className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface hover:bg-brand-soft" aria-label="Search">
+            <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" strokeLinecap="round" /></svg>
+          </NavLink>
+          <NotificationBell />
           {session ? (
             <button
               className="btn-secondary"
@@ -37,6 +44,7 @@ export function Layout() {
               Log in
             </NavLink>
           )}
+          </div>
         </div>
         <nav aria-label="Main" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2">
           <NavLink to="/" end className={linkClass}>
@@ -45,6 +53,11 @@ export function Layout() {
           <NavLink to="/officials" className={linkClass}>
             Officials
           </NavLink>
+          {me?.profile?.status === 'verified' && (
+            <NavLink to="/chats" className={linkClass}>
+              Chats
+            </NavLink>
+          )}
           {me?.profile && (
             <NavLink to="/settings" className={linkClass}>
               Settings
@@ -57,6 +70,7 @@ export function Layout() {
           )}
         </nav>
       </header>
+      <EmergencyBanner />
       <main id="main" className="mx-auto max-w-5xl px-4 py-6">
         <Outlet />
       </main>

@@ -20,6 +20,7 @@ export interface Profile {
   status_reason: string | null;
   guardian_name: string | null;
   verified_at: string | null;
+  feed_seen_at: string | null;
 }
 
 export interface AuthContext {

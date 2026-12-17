@@ -15,6 +15,15 @@ import { UsersPage } from './pages/admin/UsersPage';
 import { ProgramsPage } from './pages/admin/ProgramsPage';
 import { BarangaySettingsPage } from './pages/admin/BarangaySettingsPage';
 import { PostPage } from './pages/PostPage';
+import { ChatsPage } from './pages/ChatsPage';
+import { ChatRoomPage } from './pages/ChatRoomPage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { SearchPage } from './pages/SearchPage';
+import { CheckinPage } from './pages/CheckinPage';
+import { AlertsPage } from './pages/admin/AlertsPage';
+import { CalamityBoardPage } from './pages/admin/CalamityBoardPage';
+import { ReportsPage } from './pages/admin/ReportsPage';
+import { AuditPage } from './pages/admin/AuditPage';
 import { PostEditorPage } from './pages/admin/PostEditorPage';
 import { PostsManagePage } from './pages/admin/PostsManagePage';
 import { useAuth } from './context/AuthContext';
@@ -37,6 +46,12 @@ export function App() {
             <Route index element={<Home />} />
             <Route path="officials" element={<OfficialsPage />} />
             <Route path="posts/:id" element={<PostPage />} />
+            <Route path="search" element={<SearchPage />} />
+            <Route path="chats" element={<RequireAuth><ChatsPage /></RequireAuth>} />
+            <Route path="chats/:id" element={<RequireAuth><ChatRoomPage /></RequireAuth>} />
+            <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+            <Route path="checkin" element={<RequireAuth><CheckinPage /></RequireAuth>} />
+            <Route path="calamity/:id" element={<RequireAuth><CalamityBoardPage /></RequireAuth>} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="rules" element={<RulesPage />} />
             <Route path="login" element={<LoginPage />} />
@@ -53,6 +68,9 @@ export function App() {
             <Route path="admin/posts" element={<RequireAuth><RequireAnyAdmin><PostsManagePage /></RequireAnyAdmin></RequireAuth>} />
             <Route path="admin/posts/new" element={<RequireAuth><RequireAnyAdmin><PostEditorPage /></RequireAnyAdmin></RequireAuth>} />
             <Route path="admin/posts/:id/edit" element={<RequireAuth><RequireAnyAdmin><PostEditorPage key="edit" /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/alerts" element={<RequireAuth><RequireRole roles={['barangay_admin']}><AlertsPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/reports" element={<RequireAuth><ReportsPage /></RequireAuth>} />
+            <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
             <Route path="admin/settings" element={<RequireAuth><RequireRole roles={['super_admin']}><BarangaySettingsPage /></RequireRole></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

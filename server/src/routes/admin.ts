@@ -6,6 +6,7 @@ import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.
 import { ageOn, todayIso } from '../lib/age.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit, notify } from '../lib/audit.js';
+import { emailUsers } from '../lib/mailer.js';
 
 export const adminRouter = Router();
 adminRouter.use('/admin', requireAuth, requireProfile);
@@ -30,6 +31,8 @@ adminRouter.get('/admin/dashboard', anyAdmin, async (req, res) => {
 
   const result: Record<string, number> = {
     officials_listed: await count(db.from('official_positions').select('id', head)),
+    open_reports: await count(db.from('reports').select('id', head).eq('status', 'open')),
+    posts_this_week: await count(db.from('posts').select('id', head).is('deleted_at', null).gte('created_at', weekAgo)),
   };
 
   if (hasRole(req, 'barangay_admin')) {
@@ -140,6 +143,11 @@ adminRouter.post('/admin/verifications/:id/approve', verifier, async (req, res) 
     'Welcome, kabarangay! Resident feeds, chats and requests are now open to you.',
     request.id,
   );
+  void emailUsers(
+    [request.user_id],
+    'Your barangay account is verified',
+    'Welcome, kabarangay! Your account is verified. You can now read resident posts, join the barangay chats and send requests.',
+  );
   await audit(req, 'verification.approved', { type: 'profile', id: request.user_id }, { request_id: request.id });
   res.json({ ok: true });
 });
@@ -162,6 +170,11 @@ adminRouter.post('/admin/verifications/:id/reject', verifier, async (req, res) =
     'Your details need fixing',
     `${reason} You can update your details and send them again.`,
     request.id,
+  );
+  void emailUsers(
+    [request.user_id],
+    'Your barangay account needs fixing',
+    `Your details were not approved yet: ${reason}\n\nLog in to update your details and send them again.`,
   );
   await audit(req, 'verification.rejected', { type: 'profile', id: request.user_id }, { request_id: request.id, reason });
   res.json({ ok: true });
@@ -427,6 +440,28 @@ adminRouter.post('/admin/users/:id/parent', verifier, async (req, res) => {
   }
   await audit(req, confirmed ? 'parent.confirmed' : 'parent.unconfirmed', { type: 'profile', id });
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------
+// Audit logs (Super Admin)
+// ---------------------------------------------------------------------
+adminRouter.get('/admin/audit', superAdmin, async (req, res) => {
+  const { action, before } = parse(
+    z.object({ action: z.string().trim().max(60).optional(), before: z.iso.datetime({ offset: true }).optional() }),
+    req.query,
+  );
+  let query = db.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(50);
+  if (action) query = query.ilike('action', `${action.replace(/[%_\\]/g, '')}%`);
+  if (before) query = query.lt('created_at', before);
+  type Row = { actor_id: string | null; created_at: string; [k: string]: unknown };
+  const rows = check(await query) as Row[];
+  const ids = [...new Set(rows.map((r) => r.actor_id).filter((x): x is string => !!x))];
+  const people = ids.length ? (check(await db.from('profiles').select('id, full_name').in('id', ids)) as { id: string; full_name: string }[]) : [];
+  const name = new Map(people.map((p) => [p.id, p.full_name]));
+  res.json({
+    entries: rows.map((r) => ({ ...r, actor_name: r.actor_id ? (name.get(r.actor_id) ?? null) : 'System' })),
+    next_before: rows.length === 50 ? rows[rows.length - 1]!.created_at : null,
+  });
 });
 
 // ---------------------------------------------------------------------

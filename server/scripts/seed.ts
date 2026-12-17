@@ -278,6 +278,24 @@ async function main() {
     console.log(`  sample posts added: ${posts.length}`);
   }
 
+  // A welcome message in a few chats, only when they are empty.
+  const { count: messageCount } = await db.from('messages').select('id', { count: 'exact', head: true });
+  if (!messageCount) {
+    const { data: chats } = await db.from('chats').select('id, slug');
+    const chatId = (slug: string) => chats?.find((c) => c.slug === slug)?.id;
+    const brgyAdmin = await findAuthUserByEmail('brgyadmin@brgy.test');
+    const skAdmin = await findAuthUserByEmail('skadmin@brgy.test');
+    const messages = [
+      { chat_id: chatId('kabarangay'), sender_id: brgyAdmin, body: 'Welcome to the Kabarangay chat! Please be respectful and follow the community rules. For emergencies, call the hotline.' },
+      { chat_id: chatId('4ps'), sender_id: brgyAdmin, body: 'Welcome, 4Ps beneficiaries. Payout schedules and requirements will be posted here.' },
+      { chat_id: chatId('youth'), sender_id: skAdmin, body: 'Hello, kabataan! SK announcements and activities will be shared here.' },
+      { chat_id: chatId('all-officials'), sender_id: brgyAdmin, body: 'Coordination chat for all barangay officials, SK, Tanod and Health Center staff.' },
+    ].filter((m) => m.chat_id && m.sender_id);
+    const { error } = await db.from('messages').insert(messages);
+    if (error) fail('messages', error);
+    console.log(`  welcome messages added: ${messages.length}`);
+  }
+
   console.log('\nSeed complete. All test accounts use SEED_PASSWORD.');
 }
 

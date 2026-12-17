@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { api } from '../lib/api';
+import type { ActiveAlerts } from '../lib/types';
 import { useAuth } from '../context/AuthContext';
 import { Alert, PageHeader } from '../components/ui';
 import { formatDate } from '../lib/age';
@@ -38,14 +41,48 @@ function StatusPanel() {
   }
 }
 
+/** Big prompt on the home page while a calamity check-in is open. */
+function CheckinPrompt() {
+  const { me } = useAuth();
+  const [data, setData] = useState<ActiveAlerts | null>(null);
+  useEffect(() => {
+    const onAlerts = (e: Event) => setData((e as CustomEvent<ActiveAlerts>).detail);
+    window.addEventListener('brgy:alerts', onAlerts);
+    api<ActiveAlerts>('/alerts/active').then(setData).catch(() => undefined);
+    return () => window.removeEventListener('brgy:alerts', onAlerts);
+  }, []);
+  const c = data?.calamity;
+  if (!c || me?.profile?.status !== 'verified') return null;
+  return (
+    <div className="card border-2 border-danger">
+      <p className="text-lg font-bold">{c.title}</p>
+      {c.my_checkin ? (
+        <p className="mt-1">You checked in as <strong>{c.my_checkin.status === 'safe' ? 'safe' : 'needing help'}</strong>. <Link to="/checkin" className="text-brand underline">Update</Link></p>
+      ) : (
+        <>
+          <p className="mt-1">Let the barangay know how you are.</p>
+          <Link to="/checkin" className="btn-danger mt-3">Check in now</Link>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function HomePage() {
-  const { session, bootstrap } = useAuth();
+  const { session, bootstrap, me } = useAuth();
+  useEffect(() => {
+    if (!me?.profile) return;
+    void api('/me/feed-seen', { method: 'POST' })
+      .then(() => window.dispatchEvent(new Event('brgy:notifications-changed')))
+      .catch(() => undefined);
+  }, [me?.profile]);
   const s = bootstrap?.settings;
   const place = [s?.municipality, s?.province].filter(Boolean).join(', ');
 
   return (
     <div className="space-y-6">
       <PageHeader title={s?.barangay_name ?? 'Barangay'} subtitle={place || undefined} />
+      <CheckinPrompt />
       {session ? (
         <StatusPanel />
       ) : (
