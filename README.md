@@ -104,6 +104,7 @@ More programs (for example Walang Gutom) are added as rows in `assistance_progra
 7. `20261217000600_puroks.sql`
 8. `20261217000700_funds_payments.sql`
 9. `20261217000800_profile_name_parts.sql`
+10. `20261217000900_service_role_grants.sql` (gives the server access to the tables; fixes "permission denied" / "Database error.")
 
 ## Deploying (Vercel free + Supabase free)
 
