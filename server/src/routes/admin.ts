@@ -100,7 +100,7 @@ adminRouter.get('/admin/verifications', verifier, async (_req, res) => {
     await db
       .from('verification_requests')
       .select(
-        'id, id_type, id_photo_path, created_at, profile:profiles!verification_requests_user_id_fkey(id, full_name, birthdate, sex, address, phone, email, guardian_name, puroks(name))',
+        'id, id_type, id_photo_path, created_at, profile:profiles!verification_requests_user_id_fkey(id, full_name, last_name, first_name, middle_name, suffix, civil_status, place_of_birth, resident_since, birthdate, sex, address, phone, email, guardian_name, puroks(name))',
       )
       .eq('status', 'pending')
       .order('created_at', { ascending: true })

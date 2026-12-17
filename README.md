@@ -101,6 +101,9 @@ More programs (for example Walang Gutom) are added as rows in `assistance_progra
 4. `20261217000300_phase3_chats_safety.sql`
 5. `20261217000400_phase4_services.sql`
 6. `20261217000500_phase5_extras.sql`
+7. `20261217000600_puroks.sql`
+8. `20261217000700_funds_payments.sql`
+9. `20261217000800_profile_name_parts.sql`
 
 ## Deploying (Vercel free + Supabase free)
 

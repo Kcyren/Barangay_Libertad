@@ -627,11 +627,11 @@ requestsRouter.post('/manage/requests/:id/print', async (req, res) => {
   if (!type.template_body) throw badRequest('This request type has no printable template. Add one under Request types.');
   const [settings, person, prior] = await Promise.all([
     db.from('barangay_settings').select('barangay_name, municipality, province, punong_barangay_name, logo_url').eq('id', 1).single(),
-    db.from('profiles').select('full_name, birthdate, sex, address, puroks(name)').eq('id', r.user_id).single(),
+    db.from('profiles').select('*, puroks(name)').eq('id', r.user_id).single(),
     db.from('document_prints').select('id', { count: 'exact', head: true }).eq('request_id', id),
   ]);
   const s = check(settings) as { barangay_name: string; municipality: string | null; province: string | null; punong_barangay_name: string | null; logo_url: string | null };
-  const p = check(person) as unknown as { full_name: string; birthdate: string; sex: string | null; address: string; puroks: { name: string } | null };
+  const p = check(person) as unknown as { full_name: string; birthdate: string; sex: string | null; address: string; civil_status?: string | null; place_of_birth?: string | null; resident_since?: number | null; puroks: { name: string } | null };
   const purposes = [...r.purposes, ...(r.other_purpose ? [r.other_purpose] : [])].join(', ');
   const values: Record<string, string> = {
     ...r.form_data,
@@ -641,6 +641,10 @@ requestsRouter.post('/manage/requests/:id/print', async (req, res) => {
     birthdate: longDate(p.birthdate),
     address: p.address,
     purok: p.puroks?.name ?? '',
+    civil_status: p.civil_status ? p.civil_status.replace('_', '-') : '',
+    place_of_birth: p.place_of_birth ?? '',
+    resident_since: p.resident_since ? String(p.resident_since) : '',
+    years_of_residency: p.resident_since ? String(Math.max(0, new Date().getFullYear() - p.resident_since)) : '',
     purposes: purposes || 'whatever legal purpose it may serve',
     issued_date: longDate(r.issued_date),
     valid_until: longDate(r.valid_until),

@@ -20,6 +20,13 @@ interface Pending {
     email: string;
     guardian_name: string | null;
     purok: string | null;
+    last_name?: string | null;
+    first_name?: string | null;
+    middle_name?: string | null;
+    suffix?: string | null;
+    civil_status?: string | null;
+    place_of_birth?: string | null;
+    resident_since?: number | null;
   } | null;
 }
 
@@ -54,8 +61,15 @@ function RequestCard({ item, onDone }: { item: Pending; onDone: (msg: string) =>
           <dl className="mt-2 grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="font-semibold text-muted">Birthdate</dt>
             <dd>{formatDate(p.birthdate)} ({p.age} years old)<SeniorBadge age={p.age} /></dd>
+            {p.last_name && (<><dt className="font-semibold text-muted">Name parts</dt><dd>Last: {p.last_name} · First: {p.first_name} · Middle: {p.middle_name ?? '—'}{p.suffix ? ` · ${p.suffix}` : ''}</dd></>)}
             <dt className="font-semibold text-muted">Sex</dt>
             <dd className="capitalize">{p.sex ?? '—'}</dd>
+            <dt className="font-semibold text-muted">Civil status</dt>
+            <dd className="capitalize">{p.civil_status?.replace('_', '-') ?? '—'}</dd>
+            <dt className="font-semibold text-muted">Place of birth</dt>
+            <dd>{p.place_of_birth ?? '—'}</dd>
+            <dt className="font-semibold text-muted">Resident since</dt>
+            <dd>{p.resident_since ?? '—'}</dd>
             <dt className="font-semibold text-muted">Purok</dt>
             <dd>{p.purok ?? '—'}</dd>
             <dt className="font-semibold text-muted">Address</dt>

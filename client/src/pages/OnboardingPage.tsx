@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../lib/api';
 import { ageOn } from '../lib/age';
 import { fitPhoto } from '../lib/image';
+import { supabase } from '../lib/supabase';
 import { Alert, PageHeader, Spinner } from '../components/ui';
 import { SeniorBadge } from '../components/AgeTitle';
 
@@ -38,7 +39,14 @@ export function OnboardingPage() {
   const navigate = useNavigate();
   const existing = me?.profile;
 
-  const [fullName, setFullName] = useState(existing?.full_name ?? '');
+  const ex = existing as (typeof existing & { last_name?: string | null; first_name?: string | null; middle_name?: string | null; suffix?: string | null; civil_status?: string | null; place_of_birth?: string | null; resident_since?: number | null }) | null | undefined;
+  const [lastName, setLastName] = useState(ex?.last_name ?? '');
+  const [firstName, setFirstName] = useState(ex?.first_name ?? '');
+  const [middleName, setMiddleName] = useState(ex?.middle_name ?? '');
+  const [suffix, setSuffix] = useState(ex?.suffix ?? '');
+  const [civilStatus, setCivilStatus] = useState(ex?.civil_status ?? '');
+  const [placeOfBirth, setPlaceOfBirth] = useState(ex?.place_of_birth ?? '');
+  const [residentSince, setResidentSince] = useState(ex?.resident_since ? String(ex.resident_since) : '');
   const [birthdate, setBirthdate] = useState(existing?.birthdate ?? '');
   const [sex, setSex] = useState<string>(existing?.sex ?? '');
   const [purokId, setPurokId] = useState(existing?.purok_id ?? '');
@@ -53,6 +61,17 @@ export function OnboardingPage() {
   const [rules, setRules] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // Signed in with Google: start the name fields from the Google profile.
+  useEffect(() => {
+    if (ex?.first_name || ex?.last_name) return;
+    void supabase.auth.getUser().then(({ data }) => {
+      const m = data.user?.user_metadata as { given_name?: string; family_name?: string } | undefined;
+      if (m?.given_name) setFirstName((v) => v || m.given_name!);
+      if (m?.family_name) setLastName((v) => v || m.family_name!);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!idFile) return setPreview(null);
@@ -80,7 +99,13 @@ export function OnboardingPage() {
     try {
       const photo = await fitPhoto(idFile);
       const form = new FormData();
-      form.set('full_name', fullName);
+      form.set('last_name', lastName);
+      form.set('first_name', firstName);
+      form.set('middle_name', middleName);
+      form.set('suffix', suffix);
+      form.set('civil_status', civilStatus);
+      form.set('place_of_birth', placeOfBirth);
+      form.set('resident_since', residentSince);
       form.set('birthdate', birthdate);
       form.set('sex', sex);
       form.set('purok_id', purokId);
@@ -124,9 +149,27 @@ export function OnboardingPage() {
 
         <fieldset className="space-y-4">
           <legend className="mb-2 text-lg font-semibold">Your details</legend>
-          <div>
-            <label htmlFor="full_name" className="field-label">Full name (as written on your ID)</label>
-            <input id="full_name" required autoComplete="name" className="field-input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          <p className="text-sm text-muted">Write your name exactly as it appears on your ID.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="last_name" className="field-label">Last name</label>
+              <input id="last_name" required autoComplete="family-name" className="field-input" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="first_name" className="field-label">First name</label>
+              <input id="first_name" required autoComplete="given-name" className="field-input" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="middle_name" className="field-label">Middle name <span className="font-normal text-muted">(if any)</span></label>
+              <input id="middle_name" autoComplete="additional-name" className="field-input" value={middleName} onChange={(e) => setMiddleName(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="suffix" className="field-label">Suffix <span className="font-normal text-muted">(if any)</span></label>
+              <select id="suffix" className="field-input" value={suffix} onChange={(e) => setSuffix(e.target.value)}>
+                <option value="">None</option>
+                {['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'].map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -148,6 +191,24 @@ export function OnboardingPage() {
               </select>
             </div>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="civil_status" className="field-label">Civil status</label>
+              <select id="civil_status" required className="field-input" value={civilStatus} onChange={(e) => setCivilStatus(e.target.value)}>
+                <option value="">Choose…</option>
+                <option value="single">Single</option>
+                <option value="married">Married</option>
+                <option value="live_in">Live-in</option>
+                <option value="widowed">Widowed</option>
+                <option value="separated">Separated</option>
+                <option value="annulled">Annulled</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="place_of_birth" className="field-label">Place of birth <span className="font-normal text-muted">(optional)</span></label>
+              <input id="place_of_birth" className="field-input" placeholder="Town or city, province" value={placeOfBirth} onChange={(e) => setPlaceOfBirth(e.target.value)} />
+            </div>
+          </div>
           {tooYoung && <Alert tone="warn">Residents must be at least {lowest} years old to sign up.</Alert>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -167,6 +228,11 @@ export function OnboardingPage() {
           <div>
             <label htmlFor="address" className="field-label">Home address (house no., street, landmark)</label>
             <input id="address" required autoComplete="street-address" className="field-input" value={address} onChange={(e) => setAddress(e.target.value)} />
+          </div>
+          <div className="sm:w-1/2">
+            <label htmlFor="resident_since" className="field-label">Living in the barangay since (year)</label>
+            <input id="resident_since" type="number" inputMode="numeric" min={1900} max={new Date().getFullYear()} placeholder="e.g. 2015" className="field-input" value={residentSince} onChange={(e) => setResidentSince(e.target.value)} />
+            <p className="mt-1 text-xs text-muted">Used on certificates of residency.</p>
           </div>
         </fieldset>
 

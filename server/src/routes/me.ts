@@ -58,8 +58,17 @@ meRouter.get('/me', requireAuth, async (req, res) => {
   });
 });
 
+const namePart = (max: number) => z.string().trim().min(1).max(max).regex(/^[\p{L}][\p{L} .'-]*$/u, 'Use letters only');
 const onboardingSchema = z.object({
-  full_name: z.string().trim().min(2).max(120),
+  // Either the name parts (current form) or full_name (older app versions).
+  last_name: namePart(60).optional(),
+  first_name: namePart(60).optional(),
+  middle_name: z.preprocess((v) => (v === '' ? undefined : v), namePart(60).optional()),
+  suffix: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['Jr.', 'Sr.', 'II', 'III', 'IV', 'V']).optional()),
+  full_name: z.string().trim().min(2).max(120).optional(),
+  civil_status: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['single', 'married', 'widowed', 'separated', 'annulled', 'live_in']).optional()),
+  place_of_birth: optionalText(120),
+  resident_since: z.preprocess((v) => (v === '' || v === undefined ? undefined : Number(v)), z.number().int().min(1900).max(2100).optional()),
   birthdate: isoDate,
   sex: z.enum(['male', 'female']),
   purok_id: z.uuid('Choose your purok'),
@@ -90,6 +99,11 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
   }
 
   const input = parse(onboardingSchema, req.body);
+  const builtName = input.first_name && input.last_name
+    ? [input.first_name, input.middle_name, input.last_name, input.suffix].filter(Boolean).join(' ')
+    : input.full_name;
+  if (!builtName) throw badRequest('Enter your first and last name.');
+  if (input.resident_since && input.resident_since > new Date().getFullYear()) throw badRequest('Enter a valid year.');
   const photo = requireImage(req.file, 'A photo of a valid ID or proof of residency');
 
   const settings = check(
@@ -122,7 +136,18 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
     const profileRow = {
       id: ctx.userId,
       email: ctx.email,
-      full_name: normalizeName(input.full_name),
+      full_name: normalizeName(builtName),
+      ...(input.first_name && input.last_name
+        ? {
+            last_name: normalizeName(input.last_name),
+            first_name: normalizeName(input.first_name),
+            middle_name: input.middle_name ? normalizeName(input.middle_name) : null,
+            suffix: input.suffix ?? null,
+          }
+        : {}),
+      civil_status: input.civil_status ?? null,
+      place_of_birth: input.place_of_birth ?? null,
+      resident_since: input.resident_since ?? null,
       birthdate: input.birthdate,
       sex: input.sex,
       purok_id: input.purok_id,
