@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './lib/install'; // catch the browser's install event as early as possible
 import { App } from './App';
 import { configError } from './lib/supabase';
 import './index.css';

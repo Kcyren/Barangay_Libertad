@@ -137,11 +137,11 @@ export function DashboardPage() {
       {counts && (
         <section aria-labelledby="todo">
           <h2 id="todo" className="mb-3 text-lg font-bold">Needs action</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
             {todo.filter(([, v]) => v !== undefined).map(([label, value, to]) => (
-              <Link key={label} to={to} className={`card block py-4 hover:bg-brand-soft ${value! > 0 ? 'border-l-4 border-l-warn' : ''}`}>
-                <p className="text-sm font-semibold text-muted">{label}</p>
-                <p className={`mt-1 text-3xl font-bold ${value! > 0 ? 'text-warn' : 'text-muted'}`}>{value!.toLocaleString()}</p>
+              <Link key={label} to={to} className={`card block p-3 sm:p-5 hover:bg-brand-soft ${value! > 0 ? 'border-l-4 border-l-warn' : ''}`}>
+                <p className="text-xs font-semibold leading-tight text-muted sm:text-sm">{label}</p>
+                <p className={`mt-1 text-2xl font-bold sm:text-3xl ${value! > 0 ? 'text-warn' : 'text-muted'}`}>{value!.toLocaleString()}</p>
               </Link>
             ))}
           </div>
@@ -165,13 +165,13 @@ export function DashboardPage() {
           <section key={g.title} aria-label={g.title}>
             <h2 className="text-lg font-bold">{g.title}</h2>
             <p className="mb-3 text-sm text-muted">{g.sub}</p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
               {tools.map((tool) => (
-                <Link key={tool.to} to={tool.to} className="card flex items-center gap-3 py-3.5 hover:bg-brand-soft">
+                <Link key={tool.to} to={tool.to} className="card flex flex-col items-start gap-2 p-3 hover:bg-brand-soft sm:flex-row sm:items-center sm:gap-3 sm:p-4">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={tool.icon} className="h-5 w-5" /></span>
-                  <span className="min-w-0">
-                    <strong className="block truncate text-sm">{tool.label}</strong>
-                    <small className="block truncate text-xs text-muted">{tool.sub}</small>
+                  <span className="min-w-0 w-full">
+                    <strong className="block text-[0.8rem] leading-tight sm:truncate sm:text-sm">{tool.label}</strong>
+                    <small className="mt-0.5 block text-[0.7rem] leading-snug text-muted sm:truncate sm:text-xs">{tool.sub}</small>
                   </span>
                 </Link>
               ))}

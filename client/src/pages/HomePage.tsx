@@ -143,7 +143,7 @@ export function HomePage() {
       .then(() => window.dispatchEvent(new Event('brgy:notifications-changed')))
       .catch(() => undefined);
   }, [me?.profile]);
-  const first = me?.profile?.full_name.split(' ')[0];
+  const first = isOffice ? null : me?.profile?.full_name.split(' ')[0];
 
   const quick = [
     { to: '/services', icon: 'file', tone: '', title: t('Request a document', 'Humiling ng dokumento'), sub: t('Clearances & more', 'Clearance at iba pa') },
@@ -154,7 +154,7 @@ export function HomePage() {
   return (
     <div>
       <PageHeader
-        title={first ? `Magandang araw, ${first}!` : 'Magandang araw, kabarangay!'}
+        title={first ? `Magandang araw, ${first}!` : isOffice ? 'Magandang araw!' : 'Magandang araw, kabarangay!'}
         subtitle={t('Your community, connected in one place.', 'Ang inyong komunidad, nagdugtong sa iisang lugar.')}
         actions={<Link to="/services" className="btn-secondary">{t('Explore services', 'Tingnan ang mga serbisyo')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>}
       />
@@ -189,8 +189,8 @@ export function HomePage() {
         {session && <StatusPanel />}
       </div>
 
-      <div className="mt-1 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="grid content-start gap-5">
+      <div className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
           {!isOffice && <section>
             <SectionTitle title={t('How can we help?', 'Paano kami makakatulong?')} sub={t('A few helpful places to start', 'Ilang lugar para magsimula')} />
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -212,7 +212,7 @@ export function HomePage() {
           </section>
         </div>
 
-        <aside className="grid content-start gap-5">
+        <aside className="grid min-w-0 content-start gap-5">
           <section className="card">
             <SectionTitle title={t('Your community', 'Ang inyong komunidad')} sub={t('A space for every kabarangay', 'Para sa bawat kabarangay')} />
             {[

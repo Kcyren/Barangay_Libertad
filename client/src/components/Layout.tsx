@@ -5,6 +5,7 @@ import { useLang, LanguageToggle } from '../lib/i18n';
 import { NotificationBell } from './NotificationBell';
 import { EmergencyBanner } from './EmergencyBanner';
 import { OfflineBanner } from './OfflineBanner';
+import { inAppBrowser, platform, promptInstall, useInstall } from '../lib/install';
 
 // Line icons from the Barangay Libertad UI design.
 const paths: Record<string, ReactNode> = {
@@ -40,38 +41,77 @@ const sideLink = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-[#f3f5f4] text-[#122f43] shadow-[inset_3px_0_#b99a64]' : 'text-[#c5d1d8] hover:bg-[#203c50] hover:text-white'
   }`;
 
-type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 /** "Install app" button when the browser allows it (Android Chrome, desktop Chrome and Edge). */
 export function InstallButton({ className = 'btn-secondary' }: { className?: string }) {
   const { t } = useLang();
-  const [evt, setEvt] = useState<InstallEvent | null>(null);
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setEvt(e as InstallEvent);
-    };
-    const onInstalled = () => setEvt(null);
-    window.addEventListener('beforeinstallprompt', onPrompt);
-    window.addEventListener('appinstalled', onInstalled);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt);
-      window.removeEventListener('appinstalled', onInstalled);
-    };
-  }, []);
-  if (!evt) return null;
+  const { installed } = useInstall();
+  const [help, setHelp] = useState(false);
+  if (installed) return null;
   return (
-    <button
-      type="button"
-      className={className}
-      onClick={async () => {
-        await evt.prompt();
-        await evt.userChoice;
-        setEvt(null);
-      }}
-    >
-      {t('Install app', 'I-install ang app')}
-    </button>
+    <>
+      <button
+        type="button"
+        className={className}
+        onClick={async () => {
+          if (!(await promptInstall())) setHelp(true);
+        }}
+      >
+        {t('Install app', 'I-install ang app')}
+      </button>
+      {help && <InstallHelp onClose={() => setHelp(false)} />}
+    </>
+  );
+}
+
+/** Shown when the browser gives no install prompt: how to add the site to the home screen by hand. */
+function InstallHelp({ onClose }: { onClose: () => void }) {
+  const { t } = useLang();
+  const p = platform();
+  const steps: string[] = inAppBrowser()
+    ? [
+        t('This page is open inside Facebook or Messenger, which cannot install apps.', 'Nakabukas ito sa loob ng Facebook o Messenger, na hindi makakapag-install ng app.'),
+        t('Tap the ⋯ menu and choose "Open in browser" (Chrome or Safari).', 'I-tap ang ⋯ menu at piliin ang "Open in browser" (Chrome o Safari).'),
+        t('Then tap Install app again.', 'Pagkatapos, i-tap muli ang Install app.'),
+      ]
+    : p === 'ios'
+      ? [
+          t('Open this website in Safari.', 'Buksan ang website na ito sa Safari.'),
+          t('Tap the Share button (the square with an arrow pointing up).', 'I-tap ang Share (ang kahon na may arrow pataas).'),
+          t('Scroll down and tap "Add to Home Screen", then "Add".', 'Mag-scroll pababa at i-tap ang "Add to Home Screen", saka "Add".'),
+        ]
+      : p === 'android'
+        ? [
+            t('Open this website in Chrome.', 'Buksan ang website na ito sa Chrome.'),
+            t('Tap the ⋮ menu at the top right.', 'I-tap ang ⋮ menu sa kanang itaas.'),
+            t('Tap "Install app" or "Add to Home screen", then "Install".', 'I-tap ang "Install app" o "Add to Home screen", saka "Install".'),
+          ]
+        : [
+            t('Use Chrome or Microsoft Edge.', 'Gumamit ng Chrome o Microsoft Edge.'),
+            t('Click the install icon at the right end of the address bar (a screen with a down arrow).', 'I-click ang install icon sa dulo ng address bar (screen na may arrow pababa).'),
+            t('Or open the ⋮ menu, then "Cast, save and share", then "Install page as app".', 'O buksan ang ⋮ menu, "Cast, save and share", saka "Install page as app".'),
+          ];
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-end bg-black/50 p-3 sm:place-items-center" role="dialog" aria-modal="true" aria-labelledby="install-title" onClick={onClose}>
+      <div className="w-full max-w-sm rounded-2xl bg-surface p-5 text-left text-ink shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-3">
+          <img src="/icon-192.png" alt="" className="h-12 w-12 rounded-xl" />
+          <div>
+            <h2 id="install-title" className="text-lg font-bold">{t('Install Barangay Libertad', 'I-install ang Barangay Libertad')}</h2>
+            <p className="text-xs text-muted">{t('Opens like an app, from your home screen.', 'Bubukas na parang app, mula sa home screen.')}</p>
+          </div>
+        </div>
+        <ol className="mt-4 space-y-2.5 text-sm">
+          {steps.map((s, i) => (
+            <li key={i} className="flex gap-2.5">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-white">{i + 1}</span>
+              <span>{s}</span>
+            </li>
+          ))}
+        </ol>
+        <button type="button" className="btn-primary mt-5 w-full" onClick={onClose}>{t('OK', 'Sige')}</button>
+      </div>
+    </div>
   );
 }
 
@@ -287,6 +327,7 @@ export function Layout() {
         </header>
 
         <OfflineBanner />
+        <InstallBanner />
         <EmergencyBanner />
         {!session && (
           <div className="mx-auto max-w-[1600px] px-4 pt-5 md:px-6 lg:px-9 print:hidden">
@@ -301,7 +342,7 @@ export function Layout() {
           </div>
         )}
 
-        <main id="main" className="mx-auto w-full max-w-[1600px] px-4 pb-28 pt-6 md:px-6 md:pb-16 md:pt-8 lg:px-9">
+        <main id="main" className="mx-auto w-full min-w-0 max-w-[1600px] overflow-x-clip px-4 pb-28 pt-6 md:px-6 md:pb-16 md:pt-8 lg:px-9">
           <div key={pathname} className="page-in"><Outlet /></div>
         </main>
 
@@ -365,6 +406,32 @@ export function Layout() {
         )}
         <MobileTab to="/officials" icon="users" label={t('Officials', 'Opisyal')} />
       </nav>
+    </div>
+  );
+}
+
+/** Phones: a slim, dismissible prompt to install the app (the header has no room for the button). */
+function InstallBanner() {
+  const { t } = useLang();
+  const { installed } = useInstall();
+  const [hidden, setHidden] = useState(() => localStorage.getItem('brgy-install-dismissed') === '1');
+  if (installed || hidden) return null;
+  return (
+    <div className="flex items-center gap-3 border-b border-line bg-brand-soft px-4 py-2.5 md:hidden print:hidden">
+      <img src="/icon-192.png" alt="" className="h-9 w-9 shrink-0 rounded-lg" />
+      <p className="min-w-0 flex-1 text-xs leading-snug">
+        <strong className="block text-sm">{t('Get the app', 'Kunin ang app')}</strong>
+        {t('Install it on your phone, free.', 'I-install sa iyong phone, libre.')}
+      </p>
+      <InstallButton className="btn-primary min-h-9 shrink-0 px-3 text-xs" />
+      <button
+        type="button"
+        aria-label={t('Close', 'Isara')}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-white"
+        onClick={() => { localStorage.setItem('brgy-install-dismissed', '1'); setHidden(true); }}
+      >
+        ✕
+      </button>
     </div>
   );
 }
