@@ -317,7 +317,7 @@ export function FundsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-[15px] bg-[#19483e] text-white">
+      <section className="overflow-hidden rounded-[5px] border-l-4 border-[#c6a676] bg-[#18394e] text-white">
         <div className="px-5 py-8 sm:px-8 sm:py-10">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] opacity-80">{t('Transparency board', 'Transparency board')} · {label}</p>
           <h1 className="mt-2 max-w-2xl text-3xl font-bold leading-tight sm:text-4xl">
@@ -327,7 +327,7 @@ export function FundsPage() {
             {t('Every peso recorded by the barangay, in plain words. Anyone can view, print and download this, no account needed.', 'Bawat pisong naitala ng barangay, sa simpleng salita. Puwedeng tingnan, i-print at i-download ng kahit sino, kahit walang account.')}
           </p>
           <div className="mt-5 flex flex-wrap gap-2 no-print">
-            <a className="inline-flex min-h-11 items-center rounded-[9px] bg-[#f4d394] px-4 text-sm font-bold text-[#3a493b]" href={`${apiBase}/api/funds?${query}&format=csv`} download>{t('Download (CSV / Excel)', 'I-download (CSV / Excel)')}</a>
+            <a className="inline-flex min-h-11 items-center rounded-[5px] bg-[#e9dcc0] px-4 text-sm font-bold text-[#203a47]" href={`${apiBase}/api/funds?${query}&format=csv`} download>{t('Download (CSV / Excel)', 'I-download (CSV / Excel)')}</a>
             <button type="button" className="inline-flex min-h-11 items-center rounded-lg border border-white/50 px-4 font-semibold" onClick={() => window.print()}>{t('Print one-page summary', 'I-print ang buod')}</button>
           </div>
         </div>

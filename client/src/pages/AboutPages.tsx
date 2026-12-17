@@ -49,13 +49,13 @@ export function AboutPage() {
           <span className="ico ico-gold"><Icon name="grid" /></span>
           <h3 className="mt-3 text-sm font-bold">{t('Open to everyone', 'Bukas sa lahat')}</h3>
           <p className="mt-1 text-muted">{t('Announcements, the officials directory, services and fees, and the transparency board need no account.', 'Hindi kailangan ng account para sa anunsyo, directory, serbisyo at bayarin, at transparency board.')}</p>
-          <Link to="/transparency" className="mt-2 inline-flex items-center gap-2 font-bold text-[#287660]">{t('View transparency board', 'Tingnan ang transparency board')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+          <Link to="/transparency" className="mt-2 inline-flex items-center gap-2 font-bold text-[#264f66]">{t('View transparency board', 'Tingnan ang transparency board')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
         </section>
         <section className="card">
           <span className="ico ico-blue"><Icon name="shield" /></span>
           <h3 className="mt-3 text-sm font-bold">{t('For verified residents', 'Para sa beripikadong residente')}</h3>
           <p className="mt-1 text-muted">{t('Document requests, reports, programs and community chats are for verified residents, to keep personal information safe (RA 10173).', 'Para sa beripikadong residente ang hiling ng dokumento, ulat, programa at chats, para protektado ang personal na impormasyon (RA 10173).')}</p>
-          <Link to="/privacy" className="mt-2 inline-flex items-center gap-2 font-bold text-[#287660]">{t('Privacy notice', 'Abiso sa privacy')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+          <Link to="/privacy" className="mt-2 inline-flex items-center gap-2 font-bold text-[#264f66]">{t('Privacy notice', 'Abiso sa privacy')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
         </section>
       </div>
       {hotlines.length > 0 && (

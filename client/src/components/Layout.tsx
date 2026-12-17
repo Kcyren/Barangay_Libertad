@@ -36,8 +36,8 @@ export function Icon({ name, className = 'h-[18px] w-[18px]' }: { name: string; 
 }
 
 const sideLink = ({ isActive }: { isActive: boolean }) =>
-  `flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-[0.85rem] font-semibold transition ${
-    isActive ? 'bg-[#eaf5ef] text-[#176d5b]' : 'text-[#5f706e] hover:bg-[#f0f6f3] hover:text-[#176d5b]'
+  `flex min-h-10 items-center gap-3 rounded-[4px] px-3 text-[0.82rem] font-semibold transition ${
+    isActive ? 'bg-[#f3f5f4] text-[#122f43] shadow-[inset_3px_0_#b99a64]' : 'text-[#c5d1d8] hover:bg-[#203c50] hover:text-white'
   }`;
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -117,14 +117,14 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   );
   return (
     <>
-      <div className="flex items-center gap-2.5 border-b border-line px-1.5 pb-6">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-navy text-[#f2c772]"><Icon name="home" className="h-[23px] w-[23px]" /></span>
+      <div className="flex items-center gap-2.5 border-b border-[#223e54] px-1.5 pb-6">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#a28759] text-[#d5bd8f]"><Icon name="home" className="h-[21px] w-[21px]" /></span>
         <span className="min-w-0">
-          <strong className="block truncate font-[family-name:var(--font-display)] text-[0.95rem] tracking-tight">{s?.barangay_name ?? 'Barangay Libertad'}</strong>
-          <small className="block truncate text-[0.62rem] font-bold uppercase tracking-[0.09em] text-[#899a97]">{[s?.municipality, s?.province].filter(Boolean).join(', ') || 'Community portal'}</small>
+          <strong className="block truncate font-[family-name:var(--font-display)] text-[0.9rem] tracking-tight text-white">{s?.barangay_name ?? 'Barangay Libertad'}</strong>
+          <small className="block truncate text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#a7b6bd]">{[s?.municipality, s?.province].filter(Boolean).join(', ') || 'Community portal'}</small>
         </span>
       </div>
-      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#94a5a0]">{t('Community', 'Komunidad')}</p>
+      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[#899cab]">{t('Community', 'Komunidad')}</p>
       <nav aria-label={t('Community', 'Komunidad')} className="grid gap-0.5">
         {link('/', 'home', 'Home', true)}
         {link('/announcements', 'news', t('Announcements', 'Mga anunsyo'))}
@@ -138,7 +138,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         {link('/community', 'leaf', t('Community', 'Komunidad'))}
         {link('/about', 'shield', t('About', 'Tungkol sa amin'))}
       </nav>
-      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#94a5a0]">Workspace</p>
+      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[#899cab]">Workspace</p>
       <nav aria-label="Workspace" className="grid gap-0.5">
         {isAdmin && link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
         {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && link('/admin/inbox', 'inbox', 'Inbox')}
@@ -155,11 +155,11 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <InstallButton className="btn-secondary w-full" />
       </div>
       <div className="mt-auto pt-4">
-        <div className="rounded-xl border border-[#dbece2] bg-[#edf6f0] p-3.5 text-[0.72rem] leading-relaxed text-[#315b4e]">
-          <strong className="mb-0.5 block text-[0.78rem] text-[#254b41]">{t('Public service, made accessible', 'Serbisyong publiko, abot-kamay')}</strong>
+        <div className="rounded-[4px] border border-[#315063] bg-[#18364a] p-3.5 text-[0.72rem] leading-relaxed text-[#cfdae0]">
+          <strong className="mb-0.5 block text-[0.78rem] text-white">{t('Public service, made accessible', 'Serbisyong publiko, abot-kamay')}</strong>
           {t('Information and services for every resident.', 'Impormasyon at serbisyo para sa bawat residente.')}
         </div>
-        <p className="flex items-center gap-2 px-1 pt-4 text-[0.72rem] text-[#7d908a]"><Icon name="shield" className="h-4 w-4" /> {t('Privacy-minded by design', 'Inuuna ang privacy')}</p>
+        <p className="flex items-center gap-2 px-1 pt-4 text-[0.72rem] text-[#a5b9c4]"><Icon name="shield" className="h-4 w-4" /> {t('Privacy-minded by design', 'Inuuna ang privacy')}</p>
       </div>
     </>
   );
@@ -167,7 +167,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 
 function MobileTab({ to, icon, label, end }: { to: string; icon: string; label: string; end?: boolean }) {
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => `grid min-h-16 flex-1 place-content-center justify-items-center gap-0.5 text-[0.62rem] font-semibold ${isActive ? 'text-[#1c8062]' : 'text-[#7f948a]'}`}>
+    <NavLink to={to} end={end} className={({ isActive }) => `grid min-h-16 flex-1 place-content-center justify-items-center gap-0.5 text-[0.62rem] font-semibold ${isActive ? 'text-[#1a455d]' : 'text-[#7c8f99]'}`}>
       <Icon name={icon} className="h-5 w-5" />
       <span>{label}</span>
     </NavLink>
@@ -204,35 +204,35 @@ export function Layout() {
       {open && <div className="fixed inset-0 z-40 bg-[rgba(11,34,28,0.45)] md:hidden" onClick={() => setOpen(false)} aria-hidden />}
       <aside
         aria-label={t('Navigation', 'Nabigasyon')}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[244px] flex-col overflow-y-auto overscroll-contain border-r border-line bg-surface px-[15px] py-6 transition-transform md:translate-x-0 lg:w-[244px] md:w-[210px] print:hidden ${open ? 'translate-x-0 shadow-2xl' : '-translate-x-[105%]'}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[244px] flex-col overflow-y-auto overscroll-contain border-r border-[#223e54] bg-navy px-[14px] py-7 text-white transition-transform md:translate-x-0 lg:w-[244px] md:w-[210px] print:hidden ${open ? 'translate-x-0 shadow-2xl' : '-translate-x-[105%]'}`}
       >
-        <button type="button" className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg bg-[#f3f8f5] text-xl text-[#41675a] md:hidden" onClick={() => setOpen(false)} aria-label={t('Close navigation', 'Isara')}>×</button>
+        <button type="button" className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg bg-[#203c50] text-xl text-white md:hidden" onClick={() => setOpen(false)} aria-label={t('Close navigation', 'Isara')}>×</button>
         <Sidebar onNavigate={() => setOpen(false)} />
       </aside>
 
       <div className="md:ml-[210px] lg:ml-[244px]">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur md:h-[73px] md:px-6 lg:px-9 print:hidden">
-          <button type="button" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#49655d] md:hidden" onClick={() => setOpen(true)} aria-label={t('Open navigation', 'Buksan ang menu')} aria-expanded={open}>
+          <button type="button" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#33505f] md:hidden" onClick={() => setOpen(true)} aria-label={t('Open navigation', 'Buksan ang menu')} aria-expanded={open}>
             <Icon name="menu" />
           </button>
-          <p className="hidden flex-1 truncate text-xs text-[#8a9b97] md:block">
-            {t('Community portal', 'Community portal')} &nbsp;/&nbsp; <b className="font-semibold text-[#59716a]">{crumb}</b>
+          <p className="hidden flex-1 truncate text-xs text-[#6b7f8a] md:block">
+            {t('Community portal', 'Community portal')} &nbsp;/&nbsp; <b className="font-semibold text-[#284655]">{crumb}</b>
           </p>
           <p className="flex-1 truncate font-[family-name:var(--font-display)] font-bold md:hidden">{crumb || name}</p>
           <div className="flex items-center gap-2">
             <InstallButton className="btn-secondary hidden lg:inline-flex" />
             <LanguageToggle className="hidden sm:inline-flex" />
-            <NavLink to="/search" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#49655d] hover:bg-brand-soft" aria-label={t('Search', 'Maghanap')}>
+            <NavLink to="/search" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#33505f] hover:bg-brand-soft" aria-label={t('Search', 'Maghanap')}>
               <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" strokeLinecap="round" /></svg>
             </NavLink>
             <NotificationBell />
             {session ? (
               <div className="hidden items-center gap-2 md:flex">
                 <NavLink to={me?.profile ? '/settings' : '/onboarding'} className="flex items-center gap-2 text-left">
-                  <span className="grid h-9 w-9 place-items-center rounded-full bg-[#d6e9de] text-xs font-extrabold text-[#26705b]">{initials || <Icon name="user" className="h-4 w-4" />}</span>
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e3e9ee] text-xs font-extrabold text-[#183c56]">{initials || <Icon name="user" className="h-4 w-4" />}</span>
                   <span className="hidden leading-tight lg:block">
-                    <span className="block max-w-36 truncate text-sm font-semibold text-[#304a42]">{me?.profile?.full_name ?? me?.user.email}</span>
-                    <small className="block text-[0.65rem] text-[#8a9b96]">{isAdmin ? t('Official', 'Opisyal') : verified ? t('Verified resident', 'Beripikadong residente') : t('Pending verification', 'Hinihintay ang beripikasyon')}</small>
+                    <span className="block max-w-36 truncate text-sm font-semibold text-[#152a3c]">{me?.profile?.full_name ?? me?.user.email}</span>
+                    <small className="block text-[0.65rem] text-[#6b7f8a]">{isAdmin ? t('Official', 'Opisyal') : verified ? t('Verified resident', 'Beripikadong residente') : t('Pending verification', 'Hinihintay ang beripikasyon')}</small>
                   </span>
                 </NavLink>
                 <button className="btn-secondary min-h-10 px-3" onClick={async () => { await signOut(); navigate('/login'); }}>{t('Log out', 'Mag-log out')}</button>
@@ -246,9 +246,9 @@ export function Layout() {
         <OfflineBanner />
         <EmergencyBanner />
         {!session && (
-          <div className="border-b border-[#d8e9df] bg-[#edf6f1] print:hidden">
-            <p className="mx-auto flex max-w-[1600px] items-center gap-2 px-4 py-2.5 text-[0.8rem] text-[#39715e] md:px-6 lg:px-9">
-              <span aria-hidden className="inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-[#4aaf82]" />
+          <div className="border-b border-[#d9e0e3] bg-[#e9eff3] print:hidden">
+            <p className="mx-auto flex max-w-[1600px] items-center gap-2 px-4 py-2.5 text-[0.8rem] text-[#2d4b5c] md:px-6 lg:px-9">
+              <span aria-hidden className="inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-[#b99a64]" />
               <span>
                 {t('Guest view: public information is open to everyone. ', 'Guest view: bukas sa lahat ang pampublikong impormasyon. ')}
                 <NavLink to="/signup" className="font-semibold underline">{t('Create an account', 'Gumawa ng account')}</NavLink>

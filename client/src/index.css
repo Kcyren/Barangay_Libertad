@@ -3,27 +3,27 @@
 /* Semantic colors. High-contrast mode swaps these values. */
 @theme {
   /* Palette from the Barangay Libertad UI design */
-  --color-canvas: #f5f8f6;
+  --color-canvas: #f1f4f5;
   --color-surface: #ffffff;
-  --color-ink: #19333b;
-  --color-muted: #5f7378;
-  --color-line: #e1e9e6;
-  --color-brand: #176d5b;
-  --color-brand-strong: #115647;
-  --color-brand-soft: #e7f4ec;
+  --color-ink: #152a3c;
+  --color-muted: #596e7b;
+  --color-line: #d9e0e3;
+  --color-brand: #193f59;
+  --color-brand-strong: #102c40;
+  --color-brand-soft: #e9eff3;
   --color-on-brand: #ffffff;
-  --color-navy: #112d37;
+  --color-navy: #10263c;
   --color-footer: #0f2536;
-  --color-hero: #173f38;
-  --color-gold: #f1bb61;
-  --color-gold-soft: #fff6e3;
-  --color-gold-ink: #8a5f17;
+  --color-hero: #16374c;
+  --color-gold: #bd9b62;
+  --color-gold-soft: #f3ecdf;
+  --color-gold-ink: #896a32;
   --color-warn: #8a5300;
   --color-warn-soft: #fff7e9;
-  --color-danger: #a34d43;
-  --color-danger-soft: #fff3f1;
-  --color-ok: #1f7a5c;
-  --color-ok-soft: #e7f4ec;
+  --color-danger: #a1403b;
+  --color-danger-soft: #fdf1ef;
+  --color-ok: #1f6b4f;
+  --color-ok-soft: #e8f2ec;
   --font-sans: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-display: Manrope, 'DM Sans', system-ui, sans-serif;
 }
@@ -53,23 +53,23 @@ html { background: var(--color-canvas); color: var(--color-ink); }
 h1, h2, h3, h4 { font-family: var(--font-display); }
 body { font-family: var(--font-sans); line-height: 1.5; font-size: 0.875rem; }
 
-:focus-visible { outline: 3px solid #dfab53; outline-offset: 2px; }
+:focus-visible { outline: 3px solid #bd9b62; outline-offset: 2px; }
 html[data-contrast="high"] a { text-decoration: underline; }
 
 @layer components {
   .btn-primary,
   .btn-secondary,
   .btn-danger {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[9px] px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[5px] px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-primary { @apply bg-brand text-on-brand hover:bg-brand-strong; }
-  .btn-secondary { @apply border border-[#dce7e1] bg-surface text-[#446259] hover:bg-[#f4faf7]; }
+  .btn-secondary { @apply border border-[#cfdadd] bg-surface text-[#24485b] hover:bg-[#f3f6f7]; }
   .btn-danger { @apply bg-danger text-white hover:opacity-90; }
-  .field-label { @apply mb-1.5 block text-sm font-bold text-[#526d60]; }
+  .field-label { @apply mb-1.5 block text-sm font-bold text-[#3d5566]; }
   .field-input {
-    @apply block min-h-11 w-full rounded-lg border border-[#dfe9e3] bg-surface px-3 py-2 text-ink placeholder:text-muted focus:border-brand;
+    @apply block min-h-11 w-full rounded-lg border border-[#d9e0e3] bg-surface px-3 py-2 text-ink placeholder:text-muted focus:border-brand;
   }
-  .card { @apply rounded-[13px] border border-line bg-surface p-4 sm:p-5; }
+  .card { @apply rounded-[5px] border border-[#dce4e4] bg-surface p-4 sm:p-5; }
 }
 
 /* ---------------------------------------------------------------------
@@ -77,14 +77,14 @@ html[data-contrast="high"] a { text-decoration: underline; }
    --------------------------------------------------------------------- */
 
 @layer components {
-  .card { box-shadow: 0 8px 28px rgba(24, 55, 48, 0.045); }
-  .card:is(a):hover { border-color: #c0ddd0; }
-  .ico { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#edf7f1] text-[#278264]; }
-  .ico-gold { @apply bg-gold-soft text-[#be862c]; }
-  .ico-blue { @apply bg-[#ebf3f6] text-[#548295]; }
-  .ico-pink { @apply bg-[#fbeeee] text-[#b26666]; }
-  .tag { @apply inline-block rounded-[5px] bg-[#edf6f1] px-2 py-1 text-[0.65rem] font-extrabold tracking-wide text-[#3f8469]; }
-  .eyebrow { @apply text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#2b8a72]; }
+  .card { box-shadow: 0 2px 10px rgba(13, 35, 52, 0.035); }
+  .card:is(a):hover { border-color: #b8c6cf; }
+  .ico { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#e9eff3] text-[#24485b]; }
+  .ico-gold { @apply bg-gold-soft text-[#896a32]; }
+  .ico-blue { @apply bg-[#e9eef3] text-[#466b7d]; }
+  .ico-pink { @apply bg-[#f6eceb] text-[#a1403b]; }
+  .tag { @apply inline-block rounded-[3px] bg-[#e7eff0] px-2 py-1 text-[0.65rem] font-extrabold tracking-wide text-[#345e62]; }
+  .eyebrow { @apply text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#8a6b39]; }
   .stat-value { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
 }
 
