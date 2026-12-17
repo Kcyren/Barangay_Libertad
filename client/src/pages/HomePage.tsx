@@ -8,6 +8,7 @@ import { formatDate } from '../lib/age';
 import { FeedView } from '../components/FeedView';
 import { ReverifyPrompt } from '../components/LightExtras';
 import { useLang } from '../lib/i18n';
+import { Icon } from '../components/Layout';
 
 function StatusPanel() {
   const { me } = useAuth();
@@ -84,34 +85,35 @@ export function HomePage() {
   const first = me?.profile?.full_name.split(' ')[0];
 
   const actions = [
-    { to: '/services/request', label: t('Request a document', 'Humiling ng dokumento'), icon: '📄' },
-    { to: '/reports/new', label: t('Report a problem', 'Mag-report'), icon: '📣' },
-    { to: '/transparency', label: t('Barangay funds', 'Pondo ng barangay'), icon: '📊' },
-    { to: '/services#fees', label: t('Fees', 'Bayarin'), icon: '🏷️' },
-    { to: '/officials', label: t('Officials', 'Mga opisyal'), icon: '👥' },
-    { to: '/community/events', label: t('Events', 'Mga kaganapan'), icon: '📅' },
-    { to: '/community/projects', label: t('Projects', 'Mga proyekto'), icon: '🏗️' },
-    { to: '/help', label: t('Get help', 'Tulong'), icon: '🆘' },
+    { to: '/services/request', label: t('Request a document', 'Humiling ng dokumento'), desc: t('Clearance, certificates, permits', 'Clearance, sertipiko, permit'), icon: 'file', tone: '' },
+    { to: '/reports/new', label: t('Report a problem', 'Mag-report'), desc: t('Streetlights, garbage, safety', 'Ilaw, basura, kaligtasan'), icon: 'flag', tone: 'ico-pink' },
+    { to: '/transparency', label: t('Barangay funds', 'Pondo ng barangay'), desc: t('Money in and out', 'Pumasok at lumabas na pera'), icon: 'chart', tone: 'ico-gold' },
+    { to: '/programs', label: t('Programs', 'Mga programa'), desc: t('Aid and distributions', 'Ayuda at distribusyon'), icon: 'gift', tone: 'ico-blue' },
+    { to: '/officials', label: t('Officials', 'Mga opisyal'), desc: t('Who to contact', 'Sino ang kakausapin'), icon: 'users', tone: '' },
+    { to: '/help', label: t('Get help', 'Tulong'), desc: t('Confidential help', 'Kumpidensyal na tulong'), icon: 'heart', tone: 'ico-pink' },
   ];
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-2xl bg-brand px-5 py-7 text-on-brand sm:px-8 sm:py-10">
-        <div aria-hidden className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10" />
-        <div aria-hidden className="absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-white/5" />
-        <p className="relative text-xs font-semibold uppercase tracking-[0.2em] opacity-80">{place || t('Barangay portal', 'Portal ng barangay')}</p>
-        <h1 className="relative mt-2 text-3xl font-bold leading-tight sm:text-4xl">
-          {first ? t(`Magandang araw, ${first}!`, `Magandang araw, ${first}!`) : (s?.barangay_name ?? 'Barangay')}
+      <section className="relative flex min-h-[188px] items-center overflow-hidden rounded-2xl bg-hero px-6 py-7 text-white sm:px-8">
+        <div aria-hidden className="absolute -top-20 right-[85px] h-80 w-80 rounded-full border border-[rgba(209,235,214,0.12)]" />
+        <div aria-hidden className="absolute -top-10 right-[125px] h-60 w-60 rounded-full border border-[rgba(209,235,214,0.12)]" />
+        <div className="relative z-10 max-w-xl">
+        <p className="text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#9ad6ad]">{place || t('Barangay portal', 'Portal ng barangay')}</p>
+        <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight sm:text-[1.65rem]">
+          {first ? t(`Magandang araw, ${first}!`, `Magandang araw, ${first}!`) : (s?.barangay_name ?? 'Barangay Libertad')}
         </h1>
-        <p className="relative mt-2 max-w-xl opacity-90">
+        <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-[#c0d6c9]">
           {t('Announcements, services, and where the barangay money goes, all in one place.', 'Mga anunsyo, serbisyo, at kung saan napupunta ang pera ng barangay, nasa iisang lugar.')}
         </p>
         {!session && (
-          <div className="relative mt-5 flex flex-wrap gap-2">
-            <Link to="/signup" className="inline-flex min-h-11 items-center rounded-lg bg-surface px-4 font-semibold text-brand">{t('Create an account', 'Gumawa ng account')}</Link>
-            <Link to="/login" className="inline-flex min-h-11 items-center rounded-lg border border-white/50 px-4 font-semibold">{t('Log in', 'Mag-log in')}</Link>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Link to="/signup" className="inline-flex min-h-11 items-center rounded-[9px] bg-[#f4d394] px-4 text-sm font-bold text-[#3a493b]">{t('Create an account', 'Gumawa ng account')}</Link>
+            <Link to="/login" className="inline-flex min-h-11 items-center rounded-[9px] border border-white/40 px-4 text-sm font-bold">{t('Log in', 'Mag-log in')}</Link>
           </div>
         )}
+        </div>
+        <span className="absolute bottom-3 right-4 hidden rounded-full bg-[#f4d394] px-3 py-1.5 text-[0.62rem] font-extrabold tracking-wide text-[#345749] sm:block">{t('Serbisyong tapat', 'Serbisyong tapat')}</span>
       </section>
 
       <CheckinPrompt />
@@ -120,20 +122,20 @@ export function HomePage() {
 
       <section aria-labelledby="todo">
         <h2 id="todo" className="mb-3 text-lg font-semibold">{t('What would you like to do?', 'Ano ang gusto mong gawin?')}</h2>
-        <ul className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8">
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
           {actions.map((a) => (
             <li key={a.to}>
-              <Link to={a.to} className="flex h-full flex-col items-center gap-1.5 rounded-xl border border-line bg-surface p-2 text-center text-xs font-medium hover:bg-brand-soft sm:p-3 sm:text-sm">
-                <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-2xl">{a.icon}</span>
-                <span className="leading-tight">{a.label}</span>
+              <Link to={a.to} className="card block h-full min-h-28 p-4 sm:p-4">
+                <span className={`ico ${a.tone}`}><Icon name={a.icon} /></span>
+                <strong className="mt-3 block font-[family-name:var(--font-display)] text-[0.82rem]">{a.label}</strong>
+                <small className="mt-1 block text-[0.7rem] text-muted">{a.desc}</small>
               </Link>
             </li>
           ))}
         </ul>
       </section>
 
-      <section aria-labelledby="news">
-        <h2 id="news" className="mb-3 text-lg font-semibold">{t('Latest announcements', 'Pinakabagong anunsyo')}</h2>
+      <section aria-label={t('Announcements', 'Mga anunsyo')} className="card">
         <FeedView />
       </section>
 

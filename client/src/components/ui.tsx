@@ -19,7 +19,7 @@ const toneClass: Record<Tone, string> = {
 
 export function Alert({ tone = 'info', title, children }: { tone?: Tone; title?: string; children?: ReactNode }) {
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} className={`rounded-lg border px-4 py-3 ${toneClass[tone]}`}>
+    <div role={tone === 'danger' ? 'alert' : 'status'} className={`rounded-[10px] border px-4 py-3 ${toneClass[tone]}`}>
       {title && <p className="font-semibold">{title}</p>}
       {children && <div className={title ? 'mt-1 text-sm' : ''}>{children}</div>}
     </div>
@@ -28,10 +28,11 @@ export function Alert({ tone = 'info', title, children }: { tone?: Tone; title?:
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold">{title}</h1>
-        {subtitle && <p className="mt-1 text-muted">{subtitle}</p>}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <p className="eyebrow mb-2">Barangay Libertad · Community portal</p>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-[1.65rem]">{title}</h1>
+        {subtitle && <p className="mt-1.5 text-muted">{subtitle}</p>}
       </div>
       {actions}
     </div>

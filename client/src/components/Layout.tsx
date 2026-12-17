@@ -1,43 +1,48 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { useLang, LanguageToggle } from '../lib/i18n';
 import { NotificationBell } from './NotificationBell';
 import { EmergencyBanner } from './EmergencyBanner';
 import { OfflineBanner } from './OfflineBanner';
 
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `flex min-h-11 items-center rounded-lg px-3 text-[0.95rem] font-medium whitespace-nowrap transition ${
-    isActive ? 'bg-brand-soft text-brand' : 'text-ink/80 hover:bg-brand-soft hover:text-ink'
-  }`;
-
-// Simple line icons for the phone tab bar.
-const icon = {
-  home: <path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h5v-6h3v6h5V10" />,
-  services: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
-  community: <><path d="M4 20V10l8-6 8 6v10" /><path d="M9 20v-5h6v5" /></>,
-  transparency: <path d="M5 20V10M10 20V4M15 20v-7M20 20v-11" />,
-  chats: <path d="M5 5h14v10H9l-4 4z" />,
-  account: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>,
+// Line icons from the Barangay Libertad UI design.
+const paths: Record<string, ReactNode> = {
+  home: <><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 21v-7h6v7" /></>,
+  news: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 8h10M7 12h10M7 16h6" /></>,
+  users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2" /></>,
+  chat: <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5A9 9 0 0 1 8 19l-5 2 1.5-5A8.5 8.5 0 1 1 21 11.5z" />,
+  file: <path d="M6 3h8l4 4v14H6zM14 3v5h5M9 12h6M9 16h6" />,
+  flag: <path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0" />,
+  gift: <><rect x="4" y="10" width="16" height="11" rx="1" /><path d="M3 7h18v4H3zM12 7v14M12 7C5-1 3 6 8 7m4 0c7-8 9-1 4 0" /></>,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
+  chart: <path d="M5 20V10M10 20V4M15 20v-7M20 20v-11" />,
+  shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z" /><path d="m9 12 2 2 4-4" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1l1.6-1.2-1.6-2.7-1.9.7a8 8 0 0 0-1.7-1L15 4H9l-.3 2.8a8 8 0 0 0-1.7 1l-1.9-.7-1.6 2.7L5.1 11a7 7 0 0 0 0 2l-1.6 1.2 1.6 2.7 1.9-.7a8 8 0 0 0 1.7 1L9 20h6l.3-2.8a8 8 0 0 0 1.7-1l1.9.7 1.6-2.7L18.9 13a7 7 0 0 0 .1-1z" /></>,
+  leaf: <path d="M4 20c7 0 14-5 16-16C9 4 4 11 4 20zm0 0 9-9" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>,
+  inbox: <path d="M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z" />,
+  heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" />,
 };
 
-function Tab({ to, label, children, end }: { to: string; label: string; children: ReactNode; end?: boolean }) {
+export function Icon({ name, className = 'h-[18px] w-[18px]' }: { name: string; className?: string }) {
   return (
-    <NavLink
-      to={to}
-      end={end}
-      className={({ isActive }) => `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[0.7rem] font-semibold ${isActive ? 'text-brand' : 'text-muted'}`}
-    >
-      <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
-      <span>{label}</span>
-    </NavLink>
+    <svg viewBox="0 0 24 24" aria-hidden className={`shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name] ?? paths.home}
+    </svg>
   );
 }
+
+const sideLink = ({ isActive }: { isActive: boolean }) =>
+  `flex min-h-10 items-center gap-3 rounded-[9px] px-3 text-[0.85rem] font-semibold transition ${
+    isActive ? 'bg-[#eaf5ef] text-[#176d5b]' : 'text-[#5f706e] hover:bg-[#f0f6f3] hover:text-[#176d5b]'
+  }`;
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 /** "Install app" button when the browser allows it (Android Chrome, desktop Chrome and Edge). */
-export function InstallButton({ className = 'btn-secondary hidden sm:inline-flex' }: { className?: string }) {
+export function InstallButton({ className = 'btn-secondary' }: { className?: string }) {
   const { t } = useLang();
   const [evt, setEvt] = useState<InstallEvent | null>(null);
   useEffect(() => {
@@ -69,122 +74,221 @@ export function InstallButton({ className = 'btn-secondary hidden sm:inline-flex
   );
 }
 
+/** Page name for the top bar breadcrumb, by path prefix (longest first). */
+function useCrumb() {
+  const { t } = useLang();
+  const { pathname } = useLocation();
+  const names: [string, string][] = [
+    ['/admin/funds', t('Payments and funds', 'Bayarin at pondo')],
+    ['/admin', t('Office workspace', 'Workspace ng opisina')],
+    ['/services', t('Services', 'Mga serbisyo')],
+    ['/requests', t('Document requests', 'Mga hiling na dokumento')],
+    ['/reports', t('Resident reports', 'Mga ulat ng residente')],
+    ['/programs', t('Programs & distributions', 'Mga programa at ayuda')],
+    ['/contact', t('My messages', 'Aking mga mensahe')],
+    ['/transparency', t('Transparency board', 'Transparency board')],
+    ['/community', t('Community', 'Komunidad')],
+    ['/officials', t('Officials directory', 'Talaan ng mga opisyal')],
+    ['/chats', t('Community chats', 'Mga chat')],
+    ['/posts', t('Announcements', 'Mga anunsyo')],
+    ['/settings', 'Settings'],
+    ['/account', t('Account', 'Account')],
+    ['/notifications', t('Notifications', 'Mga abiso')],
+    ['/search', t('Search', 'Maghanap')],
+    ['/help', t('Get help', 'Humingi ng tulong')],
+  ];
+  if (pathname === '/') return 'Home';
+  return names.find(([p]) => pathname.startsWith(p))?.[1] ?? '';
+}
+
+function Sidebar({ onNavigate }: { onNavigate: () => void }) {
+  const { me, isAdmin, bootstrap } = useAuth();
+  const { t } = useLang();
+  const s = bootstrap?.settings;
+  const verified = me?.profile?.status === 'verified';
+  const link = (to: string, icon: string, label: string, end = false) => (
+    <NavLink key={to} to={to} end={end} className={sideLink} onClick={onNavigate}>
+      <Icon name={icon} className="h-[17px] w-[17px]" />
+      <span>{label}</span>
+    </NavLink>
+  );
+  return (
+    <>
+      <div className="flex items-center gap-2.5 border-b border-line px-1.5 pb-6">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-navy text-[#f2c772]"><Icon name="home" className="h-[23px] w-[23px]" /></span>
+        <span className="min-w-0">
+          <strong className="block truncate font-[family-name:var(--font-display)] text-[0.95rem] tracking-tight">{s?.barangay_name ?? 'Barangay Libertad'}</strong>
+          <small className="block truncate text-[0.62rem] font-bold uppercase tracking-[0.09em] text-[#899a97]">{[s?.municipality, s?.province].filter(Boolean).join(', ') || 'Community portal'}</small>
+        </span>
+      </div>
+      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#94a5a0]">{t('Community', 'Komunidad')}</p>
+      <nav aria-label={t('Community', 'Komunidad')} className="grid gap-0.5">
+        {link('/', 'home', 'Home', true)}
+        {link('/officials', 'users', t('Officials directory', 'Talaan ng mga opisyal'))}
+        {verified && link('/chats', 'chat', t('Community chats', 'Mga chat'))}
+        {link('/services', 'file', t('Document requests', 'Mga hiling na dokumento'))}
+        {link('/reports', 'flag', t('Resident reports', 'Mga ulat ng residente'))}
+        {link('/programs', 'gift', t('Programs & distributions', 'Mga programa at ayuda'))}
+        {verified && link('/contact', 'chat', t('My messages', 'Aking mga mensahe'))}
+        {link('/transparency', 'chart', t('Transparency board', 'Transparency board'))}
+        {link('/community', 'grid', t('Community', 'Komunidad'))}
+      </nav>
+      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#94a5a0]">Workspace</p>
+      <nav aria-label="Workspace" className="grid gap-0.5">
+        {isAdmin && link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
+        {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && link('/admin/inbox', 'inbox', 'Inbox')}
+        {me?.profile && link('/settings', 'settings', 'Settings')}
+        {link('/help', 'heart', t('Get help now', 'Humingi ng tulong'))}
+      </nav>
+      <div className="mt-auto pt-4">
+        <div className="rounded-xl border border-[#dbece2] bg-[#edf6f0] p-3.5 text-[0.72rem] leading-relaxed text-[#315b4e]">
+          <strong className="mb-0.5 block text-[0.78rem] text-[#254b41]">{t('Public service, made accessible', 'Serbisyong publiko, abot-kamay')}</strong>
+          {t('Information and services for every resident.', 'Impormasyon at serbisyo para sa bawat residente.')}
+        </div>
+        <p className="flex items-center gap-2 px-1 pt-4 text-[0.72rem] text-[#7d908a]"><Icon name="shield" className="h-4 w-4" /> {t('Privacy-minded by design', 'Inuuna ang privacy')}</p>
+      </div>
+    </>
+  );
+}
+
+function MobileTab({ to, icon, label, end }: { to: string; icon: string; label: string; end?: boolean }) {
+  return (
+    <NavLink to={to} end={end} className={({ isActive }) => `grid min-h-16 flex-1 place-content-center justify-items-center gap-0.5 text-[0.62rem] font-semibold ${isActive ? 'text-[#1c8062]' : 'text-[#7f948a]'}`}>
+      <Icon name={icon} className="h-5 w-5" />
+      <span>{label}</span>
+    </NavLink>
+  );
+}
+
 export function Layout() {
   const { session, me, isAdmin, signOut, bootstrap } = useAuth();
   const { t } = useLang();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const crumb = useCrumb();
+  const [open, setOpen] = useState(false);
   const s = bootstrap?.settings;
-  const name = s?.barangay_name ?? 'Barangay';
+  const name = s?.barangay_name ?? 'Barangay Libertad';
   const place = [s?.municipality, s?.province].filter(Boolean).join(', ');
   const verified = me?.profile?.status === 'verified';
+  const initials = (me?.profile?.full_name ?? '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">
+    <div className="min-h-screen">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:rounded focus:bg-surface focus:p-2">
         {t('Skip to content', 'Lumaktaw sa nilalaman')}
       </a>
-      <div aria-hidden className="flag-strip h-1.5" />
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-          <NavLink to="/" className="flex min-w-0 items-center gap-3">
-            <img src="/favicon.svg" alt="" width={40} height={40} className="h-10 w-10 shrink-0" />
-            <span className="min-w-0 leading-tight">
-              <span className="block text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-muted">{t('Barangay portal', 'Portal ng barangay')}</span>
-              <span className="block truncate text-lg font-bold text-ink">{name}</span>
-            </span>
-          </NavLink>
+
+      {open && <div className="fixed inset-0 z-40 bg-[rgba(11,34,28,0.45)] md:hidden" onClick={() => setOpen(false)} aria-hidden />}
+      <aside
+        aria-label={t('Navigation', 'Nabigasyon')}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[244px] flex-col overflow-y-auto overscroll-contain border-r border-line bg-surface px-[15px] py-6 transition-transform md:translate-x-0 lg:w-[244px] md:w-[210px] print:hidden ${open ? 'translate-x-0 shadow-2xl' : '-translate-x-[105%]'}`}
+      >
+        <button type="button" className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg bg-[#f3f8f5] text-xl text-[#41675a] md:hidden" onClick={() => setOpen(false)} aria-label={t('Close navigation', 'Isara')}>×</button>
+        <Sidebar onNavigate={() => setOpen(false)} />
+      </aside>
+
+      <div className="md:ml-[210px] lg:ml-[244px]">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur md:h-[73px] md:px-6 lg:px-9 print:hidden">
+          <button type="button" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#49655d] md:hidden" onClick={() => setOpen(true)} aria-label={t('Open navigation', 'Buksan ang menu')} aria-expanded={open}>
+            <Icon name="menu" />
+          </button>
+          <p className="hidden flex-1 truncate text-xs text-[#8a9b97] md:block">
+            {t('Community portal', 'Community portal')} &nbsp;/&nbsp; <b className="font-semibold text-[#59716a]">{crumb}</b>
+          </p>
+          <p className="flex-1 truncate font-[family-name:var(--font-display)] font-bold md:hidden">{crumb || name}</p>
           <div className="flex items-center gap-2">
-            <InstallButton />
+            <InstallButton className="btn-secondary hidden lg:inline-flex" />
             <LanguageToggle className="hidden sm:inline-flex" />
-            <NavLink to="/search" className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface hover:bg-brand-soft" aria-label={t('Search', 'Maghanap')}>
-              <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" strokeLinecap="round" /></svg>
+            <NavLink to="/search" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#49655d] hover:bg-brand-soft" aria-label={t('Search', 'Maghanap')}>
+              <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" strokeLinecap="round" /></svg>
             </NavLink>
             <NotificationBell />
             {session ? (
-              <button
-                className="btn-secondary hidden md:inline-flex"
-                onClick={async () => {
-                  await signOut();
-                  navigate('/login');
-                }}
-              >
-                {t('Log out', 'Mag-log out')}
-              </button>
+              <div className="hidden items-center gap-2 md:flex">
+                <NavLink to={me?.profile ? '/settings' : '/onboarding'} className="flex items-center gap-2 text-left">
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-[#d6e9de] text-xs font-extrabold text-[#26705b]">{initials || <Icon name="user" className="h-4 w-4" />}</span>
+                  <span className="hidden leading-tight lg:block">
+                    <span className="block max-w-36 truncate text-sm font-semibold text-[#304a42]">{me?.profile?.full_name ?? me?.user.email}</span>
+                    <small className="block text-[0.65rem] text-[#8a9b96]">{isAdmin ? t('Official', 'Opisyal') : verified ? t('Verified resident', 'Beripikadong residente') : t('Pending verification', 'Hinihintay ang beripikasyon')}</small>
+                  </span>
+                </NavLink>
+                <button className="btn-secondary min-h-10 px-3" onClick={async () => { await signOut(); navigate('/login'); }}>{t('Log out', 'Mag-log out')}</button>
+              </div>
             ) : (
-              <NavLink to="/login" className="btn-primary hidden sm:inline-flex">
-                {t('Log in', 'Mag-log in')}
-              </NavLink>
+              <NavLink to="/login" className="btn-primary hidden min-h-10 sm:inline-flex">{t('Log in', 'Mag-log in')}</NavLink>
             )}
           </div>
-        </div>
-        <nav aria-label="Main" className="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-3 pb-2 md:flex">
-          <NavLink to="/" end className={linkClass}>Home</NavLink>
-          <NavLink to="/services" className={linkClass}>{t('Services', 'Mga Serbisyo')}</NavLink>
-          <NavLink to="/transparency" className={linkClass}>Transparency</NavLink>
-          <NavLink to="/community" className={linkClass}>{t('Community', 'Komunidad')}</NavLink>
-          <NavLink to="/officials" className={linkClass}>{t('Officials', 'Mga Opisyal')}</NavLink>
-          {verified && <NavLink to="/chats" className={linkClass}>Chats</NavLink>}
-          {me?.profile && <NavLink to="/settings" className={linkClass}>Settings</NavLink>}
-          {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && <NavLink to="/admin/inbox" className={linkClass}>Inbox</NavLink>}
-          {isAdmin && <NavLink to="/admin" className={linkClass}>Admin</NavLink>}
-        </nav>
-      </header>
-      <OfflineBanner />
-      <EmergencyBanner />
-      {!session && (
-        <div className="border-b border-line bg-brand-soft">
-          <p className="mx-auto max-w-6xl px-4 py-2 text-sm">
-            {t('You are browsing as a guest. ', 'Nagba-browse ka bilang bisita. ')}
-            <NavLink to="/signup" className="font-semibold text-brand underline">{t('Create an account', 'Gumawa ng account')}</NavLink>
-            {t(' only when you want to request a document, send a report or join the chats.', ' kapag gusto mo nang humiling ng dokumento, mag-report, o sumali sa chats.')}
-          </p>
-        </div>
-      )}
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-28 md:pb-10">
-        <Outlet />
-      </main>
-      <footer className="hidden border-t border-line bg-surface md:block">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm md:grid-cols-4">
-          <div>
-            <p className="font-bold">{name}</p>
-            {place && <p className="text-muted">{place}</p>}
-            {s?.office_hours && <p className="mt-2 text-muted">{s.office_hours}</p>}
-            {s?.office_hotline && <p className="text-muted">Hotline: {s.office_hotline}</p>}
-          </div>
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">{t('Services', 'Mga Serbisyo')}</p>
-            <ul className="space-y-1">
-              <li><NavLink to="/services" className="hover:underline">{t('Request a document', 'Humiling ng dokumento')}</NavLink></li>
-              <li><NavLink to="/services#fees" className="hover:underline">{t('Fees: paid and free', 'Mga bayarin at libre')}</NavLink></li>
-              <li><NavLink to="/help" className="hover:underline">{t('Get help now', 'Humingi ng tulong')}</NavLink></li>
-            </ul>
-          </div>
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">Transparency</p>
-            <ul className="space-y-1">
-              <li><NavLink to="/transparency" className="hover:underline">{t('Where the money goes', 'Saan napupunta ang pera')}</NavLink></li>
-              <li><NavLink to="/community/projects" className="hover:underline">{t('Projects', 'Mga proyekto')}</NavLink></li>
-              <li><NavLink to="/community/ordinances" className="hover:underline">{t('Ordinances', 'Mga ordinansa')}</NavLink></li>
-            </ul>
-          </div>
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">{t('About', 'Tungkol')}</p>
-            <ul className="space-y-1">
-              <li><NavLink to="/officials" className="hover:underline">{t('Officials directory', 'Mga opisyal')}</NavLink></li>
-              <li><NavLink to="/privacy" className="hover:underline">{t('Privacy notice', 'Abiso sa privacy')}</NavLink></li>
-              <li><NavLink to="/rules" className="hover:underline">{t('Community rules', 'Mga patakaran')}</NavLink></li>
-            </ul>
-          </div>
-        </div>
-      </footer>
+        </header>
 
-      {/* Phone tab bar, like a native app. */}
-      <nav aria-label={t('Main', 'Pangunahin')} className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] md:hidden print:hidden">
-        <Tab to="/" end label="Home">{icon.home}</Tab>
-        <Tab to="/services" label={t('Services', 'Serbisyo')}>{icon.services}</Tab>
-        <Tab to="/transparency" label={t('Funds', 'Pondo')}>{icon.transparency}</Tab>
-        {verified ? <Tab to="/chats" label="Chats">{icon.chats}</Tab> : <Tab to="/community" label={t('Community', 'Komunidad')}>{icon.community}</Tab>}
-        <Tab to="/account" label={session ? t('Account', 'Account') : t('More', 'Iba pa')}>{icon.account}</Tab>
+        <OfflineBanner />
+        <EmergencyBanner />
+        {!session && (
+          <div className="border-b border-[#d8e9df] bg-[#edf6f1] print:hidden">
+            <p className="mx-auto flex max-w-[1600px] items-center gap-2 px-4 py-2.5 text-[0.8rem] text-[#39715e] md:px-6 lg:px-9">
+              <span aria-hidden className="inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-[#4aaf82]" />
+              <span>
+                {t('Guest view: public information is open to everyone. ', 'Guest view: bukas sa lahat ang pampublikong impormasyon. ')}
+                <NavLink to="/signup" className="font-semibold underline">{t('Create an account', 'Gumawa ng account')}</NavLink>
+                {t(' when you want to request a document, send a report or join the chats.', ' kapag gusto mong humiling ng dokumento, mag-report o sumali sa chats.')}
+              </span>
+            </p>
+          </div>
+        )}
+
+        <main id="main" className="mx-auto w-full max-w-[1600px] px-4 pb-28 pt-6 md:px-6 md:pb-16 md:pt-8 lg:px-9">
+          <Outlet />
+        </main>
+
+        <footer className="mt-10 bg-footer text-[#c3d2d8] print:hidden">
+          <div className="mx-auto grid max-w-[1600px] gap-8 px-5 py-9 pb-24 sm:grid-cols-2 md:pb-8 lg:grid-cols-[1.3fr_1fr_1fr_1.2fr] lg:px-9">
+            <div>
+              <div className="mb-3.5 flex items-center gap-3">
+                <span className="grid h-[38px] w-[38px] place-items-center rounded-[13px] border border-[#a28759] text-[#d5bd8f]"><Icon name="home" className="h-5 w-5" /></span>
+                <span>
+                  <strong className="block font-[family-name:var(--font-display)] text-[0.9rem] text-white">{name}</strong>
+                  {place && <small className="block text-[0.65rem] uppercase tracking-[0.1em] text-[#8fa3ad]">{place}</small>}
+                </span>
+              </div>
+              <p className="text-[0.78rem] leading-relaxed text-[#9db0b9]">
+                {t('Public information is open to everyone; resident services are for verified accounts.', 'Bukas sa lahat ang pampublikong impormasyon; para sa mga beripikadong account ang mga serbisyo ng residente.')}
+              </p>
+              {s?.office_hours && <p className="mt-2 text-[0.78rem] text-[#9db0b9]">{s.office_hours}</p>}
+              {s?.office_hotline && <p className="text-[0.78rem] text-[#9db0b9]">Hotline: {s.office_hotline}</p>}
+            </div>
+            {[
+              { h: 'Portal', items: [['/', 'Home'], ['/officials', t('Officials directory', 'Talaan ng mga opisyal')], ['/transparency', t('Transparency board', 'Badyet at mga rekord')], ['/community', t('Community', 'Komunidad')]] },
+              { h: t('Services', 'Mga serbisyo'), items: [['/services', t('Document requests', 'Mga hiling na dokumento')], ['/reports/new', t('Resident reports', 'Mga ulat ng residente')], ['/programs', t('Programs & distributions', 'Mga programa at ayuda')], ['/services#fees', t('Fees: paid and free', 'Bayarin at libre')]] },
+              { h: t('Help & privacy', 'Tulong at privacy'), items: [['/help', t('Get help now', 'Humingi ng tulong')], ['/privacy', t('Privacy notice (RA 10173)', 'Abiso sa privacy (RA 10173)')], ['/rules', t('Community rules', 'Mga patakaran')]] },
+            ].map((col) => (
+              <div key={col.h}>
+                <h3 className="mb-3 text-[0.65rem] font-bold uppercase tracking-[0.16em] text-[#93a7b0]">{col.h}</h3>
+                <ul className="space-y-1.5 text-[0.8rem]">
+                  {col.items.map(([to, label]) => <li key={to}><NavLink to={to} className="hover:text-white">{label}</NavLink></li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-[#234052]">
+            <p className="mx-auto max-w-[1600px] px-5 py-4 pb-20 text-[0.68rem] text-[#8ba0aa] md:pb-4 lg:px-9">© {new Date().getFullYear()} {name}. {t('Data Privacy Act of 2012 (RA 10173).', 'Data Privacy Act of 2012 (RA 10173).')}</p>
+          </div>
+        </footer>
+      </div>
+
+      <nav aria-label={t('Quick navigation', 'Mabilis na nabigasyon')} className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
+        <MobileTab to="/" end icon="home" label="Home" />
+        <MobileTab to="/services" icon="file" label={t('Services', 'Serbisyo')} />
+        <MobileTab to="/transparency" icon="chart" label={t('Funds', 'Pondo')} />
+        {verified ? <MobileTab to="/chats" icon="chat" label="Chats" /> : <MobileTab to="/officials" icon="users" label={t('Officials', 'Opisyal')} />}
+        <MobileTab to="/account" icon="user" label={session ? 'Account' : t('More', 'Iba pa')} />
       </nav>
     </div>
   );
