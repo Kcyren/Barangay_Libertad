@@ -87,11 +87,10 @@ const TeamPage = lazy(() => import('./pages/admin/TeamPage').then((m) => ({ defa
 const FundsAdminPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsAdminPage })));
 const StatsPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage })));
 
-/** Logged-out visitors see the landing page; signed-in users without a profile finish it first. */
+/** Everyone sees the home page; signed-in users without a profile get a prompt there to finish it. */
 function Home() {
   const { session, me, loading } = useAuth();
   if (loading || (session && !me)) return <Spinner />;
-  if (session && me && !me.profile) return <Navigate to="/onboarding" replace />;
   return <HomePage />;
 }
 

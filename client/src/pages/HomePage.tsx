@@ -15,6 +15,14 @@ import { Icon } from '../components/Layout';
 function StatusPanel() {
   const { me } = useAuth();
   const profile = me?.profile;
+  if (me && !profile) {
+    return (
+      <Alert tone="warn" title="Finish your profile to use resident services">
+        <p>You are signed in, but the barangay doesn't have your details yet. You can still read the public pages.</p>
+        <Link to="/onboarding" className="btn-primary mt-3">Complete your profile</Link>
+      </Alert>
+    );
+  }
   if (!profile) return null;
   switch (profile.status) {
     case 'pending':
