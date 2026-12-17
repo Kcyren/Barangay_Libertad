@@ -136,7 +136,7 @@ export function HomePage() {
         actions={<Link to="/services" className="btn-secondary">{t('Explore services', 'Tingnan ang mga serbisyo')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>}
       />
 
-      <section className="relative mb-6 flex min-h-[205px] items-center justify-between overflow-hidden rounded-[5px] bg-hero px-6 py-8 text-white shadow-[inset_4px_0_#c4a776] sm:px-9">
+      <section className="relative mb-6 flex min-h-[205px] items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-[#16374c] via-[#163a50] to-[#10263c] px-6 py-8 text-white shadow-[inset_4px_0_#c4a776,0_18px_40px_-20px_rgba(16,38,60,0.55)] sm:px-9">
         <div aria-hidden className="absolute -top-20 right-[85px] h-80 w-80 rounded-full border border-[rgba(214,190,142,0.10)]" />
         <div aria-hidden className="absolute -top-10 right-[125px] h-60 w-60 rounded-full border border-[rgba(214,190,142,0.10)]" />
         <div className="relative z-10 max-w-[550px]">
@@ -148,10 +148,10 @@ export function HomePage() {
             {t('Find announcements, connect with your community, and access barangay services — all in one place.', 'Mga anunsyo, ugnayan sa komunidad, at serbisyo ng barangay — nasa iisang lugar.')}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/officials" className="inline-flex min-h-11 items-center gap-2 rounded-[5px] bg-[#e9dcc0] px-4 text-sm font-bold text-[#203a47]">
+            <Link to="/officials" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#e9dcc0] transition hover:-translate-y-px hover:bg-[#f1e6cf] px-4 text-sm font-bold text-[#203a47]">
               {t('Get to know your officials', 'Kilalanin ang mga opisyal')} <Icon name="arrow" className="h-[15px] w-[15px]" />
             </Link>
-            {!session && <Link to="/signup" className="inline-flex min-h-11 items-center rounded-[5px] border border-white/40 px-4 text-sm font-bold">{t('Create an account', 'Gumawa ng account')}</Link>}
+            {!session && <Link to="/signup" className="inline-flex min-h-11 items-center rounded-xl border border-white/40 transition hover:bg-white/10 px-4 text-sm font-bold">{t('Create an account', 'Gumawa ng account')}</Link>}
           </div>
         </div>
         <div className="relative z-10 hidden items-center text-[#c8d5dd] md:flex">
@@ -183,7 +183,7 @@ export function HomePage() {
           <section>
             <SectionTitle title={t('Community updates', 'Mga balita sa komunidad')} sub={t('The latest from your barangay', 'Pinakabago mula sa barangay')} />
             <div className="card">
-              <FeedView />
+              <FeedView hideTitle />
             </div>
           </section>
         </div>

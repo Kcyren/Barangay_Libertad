@@ -36,7 +36,7 @@ export function Icon({ name, className = 'h-[18px] w-[18px]' }: { name: string; 
 }
 
 const sideLink = ({ isActive }: { isActive: boolean }) =>
-  `flex min-h-10 items-center gap-3 rounded-[4px] px-3 text-[0.82rem] font-semibold transition ${
+  `flex min-h-10 items-center gap-3 rounded-xl px-3 text-[0.82rem] font-semibold transition duration-150 ${
     isActive ? 'bg-[#f3f5f4] text-[#122f43] shadow-[inset_3px_0_#b99a64]' : 'text-[#c5d1d8] hover:bg-[#203c50] hover:text-white'
   }`;
 
@@ -155,7 +155,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <InstallButton className="btn-secondary w-full" />
       </div>
       <div className="mt-auto pt-4">
-        <div className="rounded-[4px] border border-[#315063] bg-[#18364a] p-3.5 text-[0.72rem] leading-relaxed text-[#cfdae0]">
+        <div className="rounded-xl border border-[#315063] bg-[#18364a] p-3.5 text-[0.72rem] leading-relaxed text-[#cfdae0]">
           <strong className="mb-0.5 block text-[0.78rem] text-white">{t('Public service, made accessible', 'Serbisyong publiko, abot-kamay')}</strong>
           {t('Information and services for every resident.', 'Impormasyon at serbisyo para sa bawat residente.')}
         </div>
@@ -204,15 +204,26 @@ export function Layout() {
       {open && <div className="fixed inset-0 z-40 bg-[rgba(11,34,28,0.45)] md:hidden" onClick={() => setOpen(false)} aria-hidden />}
       <aside
         aria-label={t('Navigation', 'Nabigasyon')}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[244px] flex-col overflow-y-auto overscroll-contain border-r border-[#223e54] bg-navy px-[14px] py-7 text-white transition-transform md:translate-x-0 lg:w-[244px] md:w-[210px] print:hidden ${open ? 'translate-x-0 shadow-2xl' : '-translate-x-[105%]'}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[244px] flex-col sidebar-scroll overflow-y-auto overscroll-contain border-r border-[#223e54] bg-navy px-[14px] py-7 text-white transition-transform md:translate-x-0 lg:w-[244px] md:w-[210px] print:hidden ${open ? 'translate-x-0 shadow-2xl' : '-translate-x-[105%]'}`}
       >
         <button type="button" className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-lg bg-[#203c50] text-xl text-white md:hidden" onClick={() => setOpen(false)} aria-label={t('Close navigation', 'Isara')}>×</button>
         <Sidebar onNavigate={() => setOpen(false)} />
       </aside>
 
       <div className="md:ml-[210px] lg:ml-[244px]">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur md:h-[73px] md:px-6 lg:px-9 print:hidden">
-          <button type="button" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#33505f] md:hidden" onClick={() => setOpen(true)} aria-label={t('Open navigation', 'Buksan ang menu')} aria-expanded={open}>
+        <div className="bg-[#0b1d2e] text-[0.7rem] text-[#b9c7cf] print:hidden">
+          <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-1.5 md:px-6 lg:px-9">
+            <svg aria-hidden viewBox="0 0 18 12" className="h-3 w-[18px] shrink-0 rounded-[2px] ring-1 ring-white/20"><rect width="18" height="6" fill="#0038a8" /><rect y="6" width="18" height="6" fill="#ce1126" /><path d="M0 0 10.4 6 0 12z" fill="#fff" /><circle cx="3.6" cy="6" r="1.3" fill="#fcd116" /></svg>
+            <span className="truncate"><b className="font-semibold text-white">{t('Republic of the Philippines', 'Republika ng Pilipinas')}</b><span className="hidden sm:inline"> · {t('Official website of', 'Opisyal na website ng')} {name}</span></span>
+            <span className="ml-auto hidden items-center gap-4 lg:flex">
+              {s?.office_hours && <span>{t('Office hours', 'Oras ng opisina')}: {s.office_hours}</span>}
+              {s?.office_hotline && <span>{t('Hotline', 'Hotline')}: <b className="text-white">{s.office_hotline}</b></span>}
+              <a href="https://www.gov.ph" target="_blank" rel="noreferrer" className="hover:text-white">GOV.PH</a>
+            </span>
+          </div>
+        </div>
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[#e3e9ec] bg-white/90 px-4 shadow-[0_1px_0_rgba(16,38,60,0.04),0_8px_24px_-12px_rgba(16,38,60,0.18)] backdrop-blur-md md:h-[73px] md:px-6 lg:px-9 print:hidden">
+          <button type="button" className="grid h-10 w-10 place-items-center rounded-full border border-[#dfe6ea] bg-surface text-[#33505f] shadow-sm transition hover:-translate-y-px hover:border-[#c9d4da] hover:shadow md:hidden" onClick={() => setOpen(true)} aria-label={t('Open navigation', 'Buksan ang menu')} aria-expanded={open}>
             <Icon name="menu" />
           </button>
           <p className="hidden flex-1 truncate text-xs text-[#6b7f8a] md:block">
@@ -222,23 +233,26 @@ export function Layout() {
           <div className="flex items-center gap-2">
             <InstallButton className="btn-secondary hidden lg:inline-flex" />
             <LanguageToggle className="hidden sm:inline-flex" />
-            <NavLink to="/search" className="grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-surface text-[#33505f] hover:bg-brand-soft" aria-label={t('Search', 'Maghanap')}>
+            <NavLink to="/search" className="grid h-10 w-10 place-items-center rounded-full border border-[#dfe6ea] bg-surface text-[#33505f] shadow-sm transition hover:-translate-y-px hover:border-[#c9d4da] hover:shadow hover:bg-brand-soft" aria-label={t('Search', 'Maghanap')}>
               <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" strokeLinecap="round" /></svg>
             </NavLink>
             <NotificationBell />
             {session ? (
               <div className="hidden items-center gap-2 md:flex">
                 <NavLink to={me?.profile ? '/settings' : '/onboarding'} className="flex items-center gap-2 text-left">
-                  <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e3e9ee] text-xs font-extrabold text-[#183c56]">{initials || <Icon name="user" className="h-4 w-4" />}</span>
+                  <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-[#e3e9ee] to-[#cfdbe3] text-xs font-extrabold text-[#183c56] ring-2 ring-white shadow-sm">{initials || <Icon name="user" className="h-4 w-4" />}</span>
                   <span className="hidden leading-tight lg:block">
                     <span className="block max-w-36 truncate text-sm font-semibold text-[#152a3c]">{me?.profile?.full_name ?? me?.user.email}</span>
                     <small className="block text-[0.65rem] text-[#6b7f8a]">{isAdmin ? t('Official', 'Opisyal') : verified ? t('Verified resident', 'Beripikadong residente') : t('Pending verification', 'Hinihintay ang beripikasyon')}</small>
                   </span>
                 </NavLink>
-                <button className="btn-secondary min-h-10 px-3" onClick={async () => { await signOut(); navigate('/login'); }}>{t('Log out', 'Mag-log out')}</button>
+                <button className="btn-secondary min-h-10 rounded-full px-4" onClick={async () => { await signOut(); navigate('/login'); }}>{t('Log out', 'Mag-log out')}</button>
               </div>
             ) : (
-              <NavLink to="/login" className="btn-primary hidden min-h-10 sm:inline-flex">{t('Log in', 'Mag-log in')}</NavLink>
+              <>
+                <NavLink to="/login" className="btn-secondary hidden min-h-10 rounded-full px-4 sm:inline-flex">{t('Sign in / Register', 'Mag-sign in / Magparehistro')}</NavLink>
+                <NavLink to="/login" className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-[#e3e9ee] to-[#cfdbe3] text-[#183c56] ring-2 ring-white shadow-sm sm:hidden" aria-label={t('Sign in', 'Mag-sign in')}><Icon name="user" className="h-[18px] w-[18px]" /></NavLink>
+              </>
             )}
           </div>
         </header>
@@ -246,20 +260,20 @@ export function Layout() {
         <OfflineBanner />
         <EmergencyBanner />
         {!session && (
-          <div className="border-b border-[#d9e0e3] bg-[#e9eff3] print:hidden">
-            <p className="mx-auto flex max-w-[1600px] items-center gap-2 px-4 py-2.5 text-[0.8rem] text-[#2d4b5c] md:px-6 lg:px-9">
-              <span aria-hidden className="inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-[#b99a64]" />
-              <span>
-                {t('Guest view: public information is open to everyone. ', 'Guest view: bukas sa lahat ang pampublikong impormasyon. ')}
-                <NavLink to="/signup" className="font-semibold underline">{t('Create an account', 'Gumawa ng account')}</NavLink>
-                {t(' when you want to request a document, send a report or join the chats.', ' kapag gusto mong humiling ng dokumento, mag-report o sumali sa chats.')}
-              </span>
-            </p>
+          <div className="mx-auto max-w-[1600px] px-4 pt-5 md:px-6 lg:px-9 print:hidden">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-[#dbe3e7] border-l-4 border-l-[#b99a64] bg-gradient-to-r from-[#f6f9fa] to-white px-4 py-3.5 shadow-[0_2px_10px_rgba(13,35,52,0.04)] sm:px-5">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#f3ecdf] text-[#896a32]"><Icon name="shield" className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[0.88rem] font-bold text-ink">{t('Public access · No login required', 'Bukas sa publiko · Hindi kailangang mag-login')}</p>
+                <p className="mt-0.5 text-[0.78rem] text-muted">{t('Browse public announcements, officials and transparency records. Sign in and verify to use resident services.', 'Tingnan ang mga anunsyo, opisyal at rekord ng transparency. Mag-sign in at magpa-verify para sa mga serbisyo.')}</p>
+              </div>
+              <NavLink to="/login" className="btn-secondary min-h-10 w-full rounded-full px-5 sm:w-auto">{t('Sign in / Register', 'Mag-sign in / Magparehistro')}</NavLink>
+            </div>
           </div>
         )}
 
         <main id="main" className="mx-auto w-full max-w-[1600px] px-4 pb-28 pt-6 md:px-6 md:pb-16 md:pt-8 lg:px-9">
-          <Outlet />
+          <div key={pathname} className="page-in"><Outlet /></div>
         </main>
 
         <footer className="mt-10 bg-footer text-[#c3d2d8] print:hidden">
@@ -292,7 +306,16 @@ export function Layout() {
             ))}
           </div>
           <div className="border-t border-[#234052]">
-            <p className="mx-auto max-w-[1600px] px-5 py-4 pb-20 text-[0.68rem] text-[#8ba0aa] md:pb-4 lg:px-9">© {new Date().getFullYear()} {name}. {t('Data Privacy Act of 2012 (RA 10173).', 'Data Privacy Act of 2012 (RA 10173).')}</p>
+            <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 pb-20 text-[0.68rem] text-[#8ba0aa] md:pb-4 lg:px-9">
+              <p>© {new Date().getFullYear()} {name}. {t('All rights reserved.', 'Nakalaan ang lahat ng karapatan.')}</p>
+              <p>{t('Republic of the Philippines', 'Republika ng Pilipinas')}</p>
+              <nav aria-label={t('Government links', 'Mga link ng gobyerno')} className="flex flex-wrap gap-x-4 gap-y-1 md:ml-auto">
+                <a href="https://www.gov.ph" target="_blank" rel="noreferrer" className="hover:text-white">GOV.PH</a>
+                <a href="https://www.officialgazette.gov.ph" target="_blank" rel="noreferrer" className="hover:text-white">Official Gazette</a>
+                <a href="https://www.foi.gov.ph" target="_blank" rel="noreferrer" className="hover:text-white">Freedom of Information</a>
+                <a href="https://privacy.gov.ph" target="_blank" rel="noreferrer" className="hover:text-white">{t('Data Privacy Act (RA 10173)', 'Data Privacy Act (RA 10173)')}</a>
+              </nav>
+            </div>
           </div>
         </footer>
       </div>

@@ -9,7 +9,7 @@ import { Alert, Spinner } from './ui';
 type Page = { pinned: Post[]; posts: Post[]; next_before: string | null };
 
 /** All-Barangay home feed with filter tabs for each office feed and each category. */
-export function FeedView() {
+export function FeedView({ hideTitle = false }: { hideTitle?: boolean } = {}) {
   const { bootstrap, session, me } = useAuth();
   const [params, setParams] = useSearchParams();
   const scope = params.get('feed') ?? 'home';
@@ -75,14 +75,14 @@ export function FeedView() {
 
   return (
     <section aria-labelledby="feed-title" className="space-y-4">
-      <h2 id="feed-title" className="text-xl font-bold">Announcements</h2>
+      <h2 id="feed-title" className={hideTitle ? 'sr-only' : 'text-xl font-bold'}>Announcements</h2>
 
-      <div role="tablist" aria-label="Feeds" className="flex gap-2 overflow-x-auto pb-1">
-        <button role="tab" aria-selected={scope === 'home'} className={scope === 'home' ? 'btn-primary whitespace-nowrap' : 'btn-secondary whitespace-nowrap'} onClick={() => setFilter('feed', null)}>
+      <div role="tablist" aria-label="Feeds" className="flex gap-1 overflow-x-auto border-b border-line">
+        <button role="tab" aria-selected={scope === 'home'} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition ${scope === 'home' ? 'border-[#b99a64] text-ink' : 'border-transparent text-muted hover:text-ink'}`} onClick={() => setFilter('feed', null)}>
           All
         </button>
         {officeFeeds.map((f) => (
-          <button key={f.slug} role="tab" aria-selected={scope === f.slug} className={scope === f.slug ? 'btn-primary whitespace-nowrap' : 'btn-secondary whitespace-nowrap'} onClick={() => setFilter('feed', f.slug)}>
+          <button key={f.slug} role="tab" aria-selected={scope === f.slug} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition ${scope === f.slug ? 'border-[#b99a64] text-ink' : 'border-transparent text-muted hover:text-ink'}`} onClick={() => setFilter('feed', f.slug)}>
             {f.name}
           </button>
         ))}
@@ -92,7 +92,7 @@ export function FeedView() {
           <button
             key={c}
             aria-pressed={category === c}
-            className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${category === c ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface hover:bg-brand-soft'}`}
+            className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${category === c ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3c5463] hover:border-[#c3cfd6] hover:bg-brand-soft'}`}
             onClick={() => setFilter('category', category === c ? null : c)}
           >
             {CATEGORY_LABELS[c]}

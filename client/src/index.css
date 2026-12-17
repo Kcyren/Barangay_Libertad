@@ -60,16 +60,16 @@ html[data-contrast="high"] a { text-decoration: underline; }
   .btn-primary,
   .btn-secondary,
   .btn-danger {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[5px] px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
   }
-  .btn-primary { @apply bg-brand text-on-brand hover:bg-brand-strong; }
+  .btn-primary { @apply bg-brand text-on-brand shadow-[0_2px_8px_rgba(25,63,89,0.25)] hover:bg-brand-strong hover:shadow-[0_4px_14px_rgba(25,63,89,0.3)]; }
   .btn-secondary { @apply border border-[#cfdadd] bg-surface text-[#24485b] hover:bg-[#f3f6f7]; }
   .btn-danger { @apply bg-danger text-white hover:opacity-90; }
   .field-label { @apply mb-1.5 block text-sm font-bold text-[#3d5566]; }
   .field-input {
-    @apply block min-h-11 w-full rounded-lg border border-[#d9e0e3] bg-surface px-3 py-2 text-ink placeholder:text-muted focus:border-brand;
+    @apply block min-h-11 w-full rounded-xl border border-[#d9e0e3] bg-surface px-3 py-2 text-ink placeholder:text-muted focus:border-brand focus:ring-4 focus:ring-[#193f59]/10 focus:outline-none transition;
   }
-  .card { @apply rounded-[5px] border border-[#dce4e4] bg-surface p-4 sm:p-5; }
+  .card { @apply rounded-2xl border border-[#dce4e4] bg-surface p-4 sm:p-5; }
 }
 
 /* ---------------------------------------------------------------------
@@ -77,8 +77,10 @@ html[data-contrast="high"] a { text-decoration: underline; }
    --------------------------------------------------------------------- */
 
 @layer components {
-  .card { box-shadow: 0 2px 10px rgba(13, 35, 52, 0.035); }
-  .card:is(a):hover { border-color: #b8c6cf; }
+  .card { box-shadow: 0 1px 2px rgba(13, 35, 52, 0.04), 0 4px 16px rgba(13, 35, 52, 0.04); }
+  a.card { transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
+  a.card:hover { transform: translateY(-2px); border-color: #c9d4da; box-shadow: 0 2px 4px rgba(13, 35, 52, 0.05), 0 12px 28px rgba(13, 35, 52, 0.09); }
+  a.card:active { transform: translateY(0); }
   .ico { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#e9eff3] text-[#24485b]; }
   .ico-gold { @apply bg-gold-soft text-[#896a32]; }
   .ico-blue { @apply bg-[#e9eef3] text-[#466b7d]; }
@@ -95,4 +97,25 @@ h1, h2, h3 { letter-spacing: -0.01em; }
   main { padding: 0 !important; max-width: none !important; }
   .card { box-shadow: none; break-inside: avoid; }
   html, body { background: #fff; }
+}
+
+
+/* ---------------------------------------------------------------------
+   Interaction polish
+   --------------------------------------------------------------------- */
+* { scrollbar-width: thin; scrollbar-color: #b9c5cd transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #b9c5cd; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #8fa1ad; background-clip: content-box; border: 3px solid transparent; }
+.sidebar-scroll { scrollbar-color: #2c4a60 transparent; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: #2c4a60; background-clip: content-box; }
+
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.page-in { animation: page-in 0.22s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-in { animation: none; }
+  a.card:hover { transform: none; }
+  * { transition: none !important; }
 }

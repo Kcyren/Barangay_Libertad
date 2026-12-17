@@ -27,7 +27,7 @@ export function AboutPage() {
   return (
     <div>
       <PageHeader title={t('About', 'Tungkol sa amin')} subtitle={t('Who we are and how to reach us.', 'Sino kami at paano kami makontak.')} />
-      <section className="mb-6 rounded-[15px] border-l-4 border-gold bg-[#16374c] p-6 text-white sm:p-8">
+      <section className="mb-6 rounded-3xl border-l-4 border-gold bg-gradient-to-br from-[#16374c] to-[#10263c] p-6 text-white sm:p-8">
         <p className="text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#d5bd8f]">{place || t('Community portal', 'Community portal')}</p>
         <h2 className="mt-2 text-2xl font-bold tracking-tight">{name}</h2>
         <p className="mt-2 max-w-2xl text-[0.9rem] leading-relaxed text-[#c3d2d8]">
