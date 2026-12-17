@@ -102,12 +102,21 @@ More programs (for example Walang Gutom) are added as rows in `assistance_progra
 5. `20261217000400_phase4_services.sql`
 6. `20261217000500_phase5_extras.sql`
 
-## Deploying
+## Deploying (Vercel free + Supabase free)
 
-- **Client on Vercel.** Import the repo, set the Root Directory to `client`, build command `npm run build`, output `dist`. Add the three `VITE_...` variables from `client/.env.example`. `client/vercel.json` sends every page route to `index.html`.
-- **API.** Any Node host (Render, Railway, Fly). Root `server`, build `npm install && npm run build`, start `npm start`. Paste the variables from `server/.env.example`; set `CLIENT_ORIGIN` to the Vercel address, and set the client's `VITE_API_URL` to the API address.
-- **Supabase Auth.** Add the Vercel address to Site URL and Redirect URLs.
-- **Daily job.** Schedule `POST <api>/api/jobs/daily` once a day with header `X-Job-Secret: <JOB_SECRET>` (Render cron job, GitHub Actions, or cron-job.org). It sends expiry and program reminders, expires no-shows, sends re-verification reminders, and writes CSV backups to the private `exports` bucket.
+Client and API deploy together as **one Vercel project**. The API runs as a serverless function (`api/index.js`) at the same address, so there is no separate server to host.
+
+1. Vercel > Add New > Project > import the GitHub repo. Leave **Root Directory as the repo root** (not `client`). `vercel.json` already sets the build command and output folder.
+2. Settings > Environment Variables, add:
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (from `client/.env`)
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (from `server/.env`)
+   - `CLIENT_ORIGIN` = your Vercel address, e.g. `https://brgy-libertad.vercel.app`
+   - `JOB_SECRET` and `CRON_SECRET`: two long random strings
+   - Leave `VITE_API_URL` unset.
+3. Deploy. Then in Supabase > Authentication > URL Configuration, set Site URL to the Vercel address and add it to Redirect URLs.
+4. **Daily job** runs by itself through Vercel Cron at 6:00 AM Philippine time (`0 22 * * *` UTC in `vercel.json`). The Super Admin can also run it by hand.
+
+Limits on the free plans: Vercel accepts at most about **4.5 MB per upload request**, so very large PDFs will fail (photos are shrunk by the app first). Supabase free projects pause after a week with no activity; open the dashboard to wake one up.
 
 ## Phase 4: resident services
 

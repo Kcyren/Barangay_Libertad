@@ -14,5 +14,6 @@
   },
   "devDependencies": {
     "concurrently": "^10.1.0"
-  }
+  },
+  "type": "module"
 }

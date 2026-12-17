@@ -1,3 +1,0 @@
-{
-  "rewrites": [{ "source": "/((?!api/|assets/|sw.js|manifest.webmanifest|favicon.svg|default-avatar.svg).*)", "destination": "/index.html" }]
-}

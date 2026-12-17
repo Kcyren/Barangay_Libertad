@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { db } from '../supabase.js';
 import { env } from '../env.js';
@@ -151,11 +151,15 @@ operationsRouter.get('/manage/stats', async (req, res) => {
 // ---------------------------------------------------------------------
 // Daily job: reminders, no-show expiry, CSV backups
 // ---------------------------------------------------------------------
-function secretMatches(given: string | undefined) {
-  if (!env.jobSecret || !given) return false;
+function safeEqual(given: string | undefined, expected: string | undefined) {
+  if (!expected || !given) return false;
   const a = Buffer.from(given);
-  const b = Buffer.from(env.jobSecret);
+  const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function secretMatches(given: string | undefined) {
+  return safeEqual(given, env.jobSecret);
 }
 
 async function expiryReminders(): Promise<number> {
@@ -246,7 +250,19 @@ operationsRouter.post('/jobs/daily', async (req, res, next) => {
     if (!hasRole(req, 'super_admin')) throw forbidden();
     next();
   });
-}, async (req, res) => {
+}, runDaily);
+
+// Vercel Cron calls GET with 'Authorization: Bearer <CRON_SECRET>' (set CRON_SECRET in Vercel).
+operationsRouter.get('/jobs/daily', (req, _res, next) => {
+  const bearer = req.header('authorization')?.replace(/^Bearer /, '');
+  if (safeEqual(bearer, process.env.CRON_SECRET) || secretMatches(bearer)) {
+    next();
+    return;
+  }
+  throw unauthorized();
+}, runDaily);
+
+async function runDaily(req: Request, res: Response) {
   const result = {
     expiry_reminders: await expiryReminders(),
     program_reminders: await programReminders(),
@@ -256,7 +272,7 @@ operationsRouter.post('/jobs/daily', async (req, res, next) => {
   };
   await audit(req, 'job.daily', { type: 'job', id: null }, result);
   res.json(result);
-});
+}
 
 // ---------------------------------------------------------------------
 // Backups list
