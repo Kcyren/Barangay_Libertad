@@ -107,10 +107,11 @@ function useCrumb() {
 }
 
 function Sidebar({ onNavigate }: { onNavigate: () => void }) {
-  const { session, me, isAdmin, bootstrap, signOut } = useAuth();
+  const { session, me, isAdmin, isOffice, bootstrap, signOut } = useAuth();
   const { t } = useLang();
   const navigate = useNavigate();
   const s = bootstrap?.settings;
+  const heading = (label: string) => <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[#899cab]">{label}</p>;
   const link = (to: string, icon: string, label: string, end = false) => (
     <NavLink key={to} to={to} end={end} className={sideLink} onClick={onNavigate}>
       <Icon name={icon} className="h-[17px] w-[17px]" />
@@ -126,29 +127,53 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
           <small className="block truncate text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#a7b6bd]">{[s?.municipality, s?.province].filter(Boolean).join(', ') || 'Community portal'}</small>
         </span>
       </div>
-      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[#899cab]">{t('Community', 'Komunidad')}</p>
-      <nav aria-label={t('Community', 'Komunidad')} className="grid gap-0.5">
-        {link('/', 'home', 'Home', true)}
-        {link('/announcements', 'news', t('Announcements', 'Mga anunsyo'))}
-        {link('/officials', 'users', t('Officials directory', 'Talaan ng mga opisyal'))}
-        {link('/chats', 'chat', t('Community chats', 'Mga chat'))}
-        {link('/services', 'file', t('Document requests', 'Mga hiling na dokumento'))}
-        {link('/reports', 'flag', t('Resident reports', 'Mga ulat ng residente'))}
-        {link('/programs', 'gift', t('Programs & distributions', 'Mga programa at ayuda'))}
-        {link('/contact', 'chat', t('My messages', 'Aking mga mensahe'))}
-        {link('/transparency', 'grid', t('Transparency board', 'Transparency board'))}
-        {link('/community', 'leaf', t('Community', 'Komunidad'))}
-        {link('/about', 'shield', t('About', 'Tungkol sa amin'))}
-      </nav>
-      <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[#899cab]">Workspace</p>
-      <nav aria-label="Workspace" className="grid gap-0.5">
-        {isAdmin && link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
-        {isAdmin && link('/admin/population', 'chart', t('Population', 'Populasyon'))}
-        {me?.roles.includes('super_admin') && link('/admin/team', 'users', t('Team and roles', 'Team at mga tungkulin'))}
-        {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && link('/admin/inbox', 'inbox', 'Inbox')}
-        {me?.profile && link('/settings', 'settings', 'Settings')}
-        {link('/help', 'heart', t('Get help now', 'Humingi ng tulong'))}
-      </nav>
+      {isOffice ? (
+        <>
+          {/* Office logins are not residents: their work first, then the public pages. No resident-only services. */}
+          {heading(t('Office workspace', 'Opisina'))}
+          <nav aria-label={t('Office workspace', 'Opisina')} className="grid gap-0.5">
+            {link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
+            {isAdmin && link('/admin/population', 'chart', t('Population', 'Populasyon'))}
+            {me?.roles.includes('super_admin') && link('/admin/team', 'users', t('Team and roles', 'Team at mga tungkulin'))}
+            {link('/settings', 'settings', t('Account settings', 'Setting ng account'))}
+          </nav>
+          {heading(t('Public pages', 'Pampublikong pahina'))}
+          <nav aria-label={t('Public pages', 'Pampublikong pahina')} className="grid gap-0.5">
+            {link('/', 'home', 'Home', true)}
+            {link('/announcements', 'news', t('Announcements', 'Mga anunsyo'))}
+            {link('/officials', 'users', t('Officials directory', 'Talaan ng mga opisyal'))}
+            {link('/transparency', 'grid', t('Transparency board', 'Transparency board'))}
+            {link('/community', 'leaf', t('Community', 'Komunidad'))}
+            {link('/about', 'shield', t('About', 'Tungkol sa amin'))}
+          </nav>
+        </>
+      ) : (
+        <>
+          {heading(t('Community', 'Komunidad'))}
+          <nav aria-label={t('Community', 'Komunidad')} className="grid gap-0.5">
+            {link('/', 'home', 'Home', true)}
+            {link('/announcements', 'news', t('Announcements', 'Mga anunsyo'))}
+            {link('/officials', 'users', t('Officials directory', 'Talaan ng mga opisyal'))}
+            {link('/chats', 'chat', t('Community chats', 'Mga chat'))}
+            {link('/services', 'file', t('Document requests', 'Mga hiling na dokumento'))}
+            {link('/reports', 'flag', t('Resident reports', 'Mga ulat ng residente'))}
+            {link('/programs', 'gift', t('Programs & distributions', 'Mga programa at ayuda'))}
+            {link('/contact', 'chat', t('My messages', 'Aking mga mensahe'))}
+            {link('/transparency', 'grid', t('Transparency board', 'Transparency board'))}
+            {link('/community', 'leaf', t('Community', 'Komunidad'))}
+            {link('/about', 'shield', t('About', 'Tungkol sa amin'))}
+          </nav>
+          {heading('Workspace')}
+          <nav aria-label="Workspace" className="grid gap-0.5">
+            {isAdmin && link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
+            {isAdmin && link('/admin/population', 'chart', t('Population', 'Populasyon'))}
+            {me?.roles.includes('super_admin') && link('/admin/team', 'users', t('Team and roles', 'Team at mga tungkulin'))}
+            {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && link('/admin/inbox', 'inbox', 'Inbox')}
+            {me?.profile && link('/settings', 'settings', 'Settings')}
+            {link('/help', 'heart', t('Get help now', 'Humingi ng tulong'))}
+          </nav>
+        </>
+      )}
       <div className="mt-4 grid gap-2 md:hidden">
         <LanguageToggle className="w-full justify-center" />
         {session ? (
@@ -179,7 +204,7 @@ function MobileTab({ to, icon, label, end }: { to: string; icon: string; label: 
 }
 
 export function Layout() {
-  const { session, me, isAdmin, signOut, bootstrap } = useAuth();
+  const { session, me, isAdmin, isOffice, signOut, bootstrap } = useAuth();
   const { t } = useLang();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -247,7 +272,7 @@ export function Layout() {
                   <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-[#e3e9ee] to-[#cfdbe3] text-xs font-extrabold text-[#183c56] ring-2 ring-white shadow-sm">{initials || <Icon name="user" className="h-4 w-4" />}</span>
                   <span className="hidden leading-tight lg:block">
                     <span className="block max-w-36 truncate text-sm font-semibold text-[#152a3c]">{me?.profile?.full_name ?? me?.user.email}</span>
-                    <small className="block text-[0.65rem] text-[#6b7f8a]">{isAdmin ? t('Official', 'Opisyal') : verified ? t('Verified resident', 'Beripikadong residente') : t('Pending verification', 'Hinihintay ang beripikasyon')}</small>
+                    <small className="block text-[0.65rem] text-[#6b7f8a]">{isOffice ? t('Office account', 'Account ng opisina') : isAdmin ? t('Official', 'Opisyal') : verified ? t('Verified resident', 'Beripikadong residente') : t('Pending verification', 'Hinihintay ang beripikasyon')}</small>
                   </span>
                 </NavLink>
                 <button className="btn-secondary min-h-10 rounded-full px-4" onClick={async () => { await signOut(); navigate('/login'); }}>{t('Log out', 'Mag-log out')}</button>
@@ -327,8 +352,17 @@ export function Layout() {
       <nav aria-label={t('Quick navigation', 'Mabilis na nabigasyon')} className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         <MobileTab to="/" end icon="home" label="Home" />
         <MobileTab to="/announcements" icon="news" label={t('Updates', 'Balita')} />
-        <MobileTab to="/services" icon="file" label={t('Services', 'Serbisyo')} />
-        <MobileTab to="/chats" icon="chat" label="Chats" />
+        {isOffice ? (
+          <>
+            <MobileTab to="/admin" icon="grid" label={t('Dashboard', 'Dashboard')} />
+            <MobileTab to="/admin/population" icon="chart" label={t('Population', 'Populasyon')} />
+          </>
+        ) : (
+          <>
+            <MobileTab to="/services" icon="file" label={t('Services', 'Serbisyo')} />
+            <MobileTab to="/chats" icon="chat" label="Chats" />
+          </>
+        )}
         <MobileTab to="/officials" icon="users" label={t('Officials', 'Opisyal')} />
       </nav>
     </div>

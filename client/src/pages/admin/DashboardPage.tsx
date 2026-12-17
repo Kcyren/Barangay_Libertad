@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { Icon } from '../../components/Layout';
 
 type Counts = Partial<Record<
   | 'officials_listed'
@@ -22,21 +23,6 @@ type Counts = Partial<Record<
   number
 >>;
 
-function Stat({ label, value, to, highlight }: { label: string; value?: number; to?: string; highlight?: boolean }) {
-  if (value === undefined) return null;
-  const body = (
-    <>
-      <p className="text-sm font-semibold text-muted">{label}</p>
-      <p className={`mt-1 text-3xl font-bold ${highlight && value > 0 ? 'text-warn' : ''}`}>{value.toLocaleString()}</p>
-    </>
-  );
-  return to ? (
-    <Link to={to} className="card block hover:bg-brand-soft">{body}</Link>
-  ) : (
-    <div className="card">{body}</div>
-  );
-}
-
 export function DashboardPage() {
   const { hasRole, me } = useAuth();
   const [counts, setCounts] = useState<Counts | null>(null);
@@ -47,68 +33,152 @@ export function DashboardPage() {
   }, []);
 
   const manages = (me?.managedOffices.length ?? 0) > 0;
-  const links = [
-    manages && { to: '/admin/requests', label: 'Document requests' },
-    manages && { to: '/admin/resident-reports', label: 'Resident reports' },
-    manages && { to: '/admin/distributions', label: 'Programs and distributions' },
-    { to: '/admin/inbox', label: 'Messages from residents' },
-    { to: '/admin/desk', label: 'Assisted desk' },
-    me?.roles.includes('vawc_desk') && { to: '/admin/protection', label: 'Confidential desk' },
-    manages && { to: '/admin/stats', label: 'Monthly summary' },
-    hasRole('barangay_admin') && { to: '/admin/request-types', label: 'Request types and fees' },
-    { to: '/admin/population', label: 'Population' },
-    hasRole('barangay_admin') && { to: '/admin/resident-ids', label: 'Resident IDs' },
-    hasRole('barangay_admin') && { to: '/admin/funds', label: 'Payments and funds' },
-    hasRole('barangay_admin') && { to: '/admin/exports', label: 'Backups' },
-    manages && { to: '/admin/community', label: 'Community tools' },
-    hasRole('barangay_admin') && { to: '/admin/households', label: 'Households' },
-    hasRole('barangay_admin', 'health_admin') && { to: '/admin/pets', label: 'Pets' },
-    hasRole('barangay_admin') && { to: '/admin/pickup-slots', label: 'Pickup slots' },
-    hasRole('barangay_admin') && { to: '/admin/purok-leaders', label: 'Purok leaders' },
-    hasRole('barangay_admin') && { to: '/admin/reverify', label: 'Address re-verification' },
-    hasRole('barangay_admin') && { to: '/admin/feedback', label: 'Service feedback' },
-    hasRole('super_admin') && { to: '/admin/features', label: 'Optional modules' },
-    (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/posts/new', label: 'New post' },
-    (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/posts', label: 'Posts' },
-    hasRole('barangay_admin') && { to: '/admin/verifications', label: 'Verify residents' },
-    hasRole('barangay_admin') && { to: '/admin/users', label: 'Accounts' },
-    hasRole('barangay_admin') && { to: '/admin/programs', label: '4Ps and assistance programs' },
-    (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/officials', label: 'Officials directory' },
-    hasRole('barangay_admin') && { to: '/admin/alerts', label: '⚠️ Emergency alert' },
-    { to: '/admin/reports', label: 'Flagged content' },
-    hasRole('super_admin') && { to: '/admin/team', label: 'Team and roles' },
-    hasRole('super_admin') && { to: '/admin/audit', label: 'Audit log' },
-    hasRole('super_admin') && { to: '/admin/settings', label: 'Barangay settings' },
-  ].filter(Boolean) as { to: string; label: string }[];
+  const brgy = hasRole('barangay_admin');
+  const sup = hasRole('super_admin');
+  type Tool = { to: string; label: string; sub: string; icon: string } | false;
+  const groups: { title: string; sub: string; tools: Tool[] }[] = [
+    {
+      title: 'Residents and records',
+      sub: 'Who lives in the barangay, and their IDs',
+      tools: [
+        brgy && { to: '/admin/verifications', label: 'Verify residents', sub: 'Check new sign-ups', icon: 'shield' },
+        brgy && { to: '/admin/resident-ids', label: 'Resident IDs', sub: 'Approve, print and release', icon: 'file' },
+        { to: '/admin/population', label: 'Population', sub: 'Counts and residents list', icon: 'chart' },
+        brgy && { to: '/admin/users', label: 'Accounts', sub: 'Suspend or reinstate', icon: 'users' },
+        brgy && { to: '/admin/households', label: 'Households', sub: 'Families and members', icon: 'home' },
+        brgy && { to: '/admin/purok-leaders', label: 'Purok leaders', sub: 'Leaders per purok', icon: 'users' },
+        brgy && { to: '/admin/reverify', label: 'Address re-verification', sub: 'Proofs of address', icon: 'home' },
+        hasRole('barangay_admin', 'health_admin') && { to: '/admin/pets', label: 'Pets', sub: 'Registered pets and vaccines', icon: 'heart' },
+      ],
+    },
+    {
+      title: 'Requests and services',
+      sub: 'What residents ask the office for',
+      tools: [
+        manages && { to: '/admin/requests', label: 'Document requests', sub: 'Clearances, certificates', icon: 'file' },
+        manages && { to: '/admin/resident-reports', label: 'Resident reports', sub: 'Concerns and complaints', icon: 'flag' },
+        { to: '/admin/desk', label: 'Assisted desk', sub: 'Help walk-in residents', icon: 'users' },
+        brgy && { to: '/admin/request-types', label: 'Request types and fees', sub: 'What can be requested', icon: 'settings' },
+        brgy && { to: '/admin/pickup-slots', label: 'Pickup slots', sub: 'Claiming schedule', icon: 'grid' },
+        brgy && { to: '/admin/feedback', label: 'Service feedback', sub: 'Ratings from residents', icon: 'heart' },
+      ],
+    },
+    {
+      title: 'Programs and money',
+      sub: 'Assistance, distributions and funds',
+      tools: [
+        manages && { to: '/admin/distributions', label: 'Programs and distributions', sub: 'Relief and activities', icon: 'gift' },
+        brgy && { to: '/admin/programs', label: '4Ps and assistance programs', sub: 'Beneficiary lists', icon: 'gift' },
+        brgy && { to: '/admin/funds', label: 'Payments and funds', sub: 'Transparency board entries', icon: 'chart' },
+        manages && { to: '/admin/stats', label: 'Monthly summary', sub: 'Numbers for reports', icon: 'chart' },
+      ],
+    },
+    {
+      title: 'Posts and messages',
+      sub: 'Talking with the community',
+      tools: [
+        manages && { to: '/admin/posts/new', label: 'New post', sub: 'Announcement or event', icon: 'news' },
+        manages && { to: '/admin/posts', label: 'Posts', sub: 'Edit or remove posts', icon: 'news' },
+        { to: '/admin/inbox', label: 'Messages from residents', sub: 'Reply to residents', icon: 'inbox' },
+        manages && { to: '/admin/community', label: 'Community tools', sub: 'Polls, jobs, volunteers', icon: 'leaf' },
+        manages && { to: '/admin/officials', label: 'Officials directory', sub: 'Who is in each office', icon: 'users' },
+        { to: '/admin/reports', label: 'Flagged content', sub: 'Posts residents reported', icon: 'flag' },
+      ],
+    },
+    {
+      title: 'Safety',
+      sub: 'Emergencies and protection',
+      tools: [
+        brgy && { to: '/admin/alerts', label: 'Emergency alert', sub: 'Warn everyone, start check-in', icon: 'flag' },
+        !!me?.roles.includes('vawc_desk') && { to: '/admin/protection', label: 'Confidential desk', sub: 'VAWC and protection cases', icon: 'shield' },
+      ],
+    },
+    {
+      title: 'System',
+      sub: 'For the System Administrator',
+      tools: [
+        sup && { to: '/admin/team', label: 'Team and roles', sub: 'Who can do what', icon: 'users' },
+        sup && { to: '/admin/settings', label: 'Barangay settings', sub: 'Name, address, officials', icon: 'settings' },
+        sup && { to: '/admin/features', label: 'Optional modules', sub: 'Turn features on or off', icon: 'grid' },
+        sup && { to: '/admin/audit', label: 'Audit log', sub: 'Who did what, and when', icon: 'file' },
+        brgy && { to: '/admin/exports', label: 'Backups', sub: 'Download the records', icon: 'inbox' },
+      ],
+    },
+  ];
+
+  const todo = counts
+    ? ([
+        ['Requests to process', counts.pending_requests, '/admin/requests'],
+        ['Open resident reports', counts.open_resident_reports, '/admin/resident-reports'],
+        ['Unanswered messages', counts.open_messages, '/admin/inbox'],
+        ['Confidential requests', counts.open_protection, '/admin/protection'],
+        ['Pending verifications', counts.pending_verifications, '/admin/verifications'],
+        ['Address proofs to check', counts.reverify_submitted, '/admin/reverify'],
+        ['Job posts to check', counts.jobs_pending, '/admin/community?tab=jobs'],
+        ['Flagged content', counts.open_reports, '/admin/reports'],
+      ] as [string, number | undefined, string][])
+    : [];
+  const overview = counts
+    ? ([
+        ['Verified residents', counts.verified_residents],
+        ['New sign-ups this week', counts.new_signups_this_week],
+        ['Waiting for resubmission', counts.rejected_awaiting_resubmission],
+        ['Suspended accounts', counts.suspended_accounts],
+        ['Posts this week', counts.posts_this_week],
+        ['Officials listed', counts.officials_listed],
+      ] as [string, number | undefined][])
+    : [];
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Admin dashboard" />
+    <div className="space-y-8">
+      <PageHeader title="Office dashboard" subtitle={me?.profile?.full_name ? `Signed in as ${me.profile.full_name}` : undefined} />
       {error && <Alert tone="danger">{error}</Alert>}
       {!counts && !error && <Spinner />}
       {counts && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Stat label="Requests to process" value={counts.pending_requests} to="/admin/requests" highlight />
-          <Stat label="Open resident reports" value={counts.open_resident_reports} to="/admin/resident-reports" highlight />
-          <Stat label="Unanswered messages" value={counts.open_messages} to="/admin/inbox" highlight />
-          <Stat label="Confidential requests" value={counts.open_protection} to="/admin/protection" highlight />
-          <Stat label="Address proofs to check" value={counts.reverify_submitted} to="/admin/reverify" highlight />
-          <Stat label="Job posts to check" value={counts.jobs_pending} to="/admin/community?tab=jobs" highlight />
-          <Stat label="Pending verifications" value={counts.pending_verifications} to="/admin/verifications" highlight />
-          <Stat label="Verified residents" value={counts.verified_residents} />
-          <Stat label="New sign-ups this week" value={counts.new_signups_this_week} />
-          <Stat label="Rejected, waiting for resubmission" value={counts.rejected_awaiting_resubmission} />
-          <Stat label="Suspended accounts" value={counts.suspended_accounts} />
-          <Stat label="Open reports" value={counts.open_reports} to="/admin/reports" highlight />
-          <Stat label="Posts this week" value={counts.posts_this_week} />
-          <Stat label="Officials listed" value={counts.officials_listed} />
-        </div>
+        <section aria-labelledby="todo">
+          <h2 id="todo" className="mb-3 text-lg font-bold">Needs action</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {todo.filter(([, v]) => v !== undefined).map(([label, value, to]) => (
+              <Link key={label} to={to} className={`card block py-4 hover:bg-brand-soft ${value! > 0 ? 'border-l-4 border-l-warn' : ''}`}>
+                <p className="text-sm font-semibold text-muted">{label}</p>
+                <p className={`mt-1 text-3xl font-bold ${value! > 0 ? 'text-warn' : 'text-muted'}`}>{value!.toLocaleString()}</p>
+              </Link>
+            ))}
+          </div>
+          {overview.some(([, v]) => v !== undefined) && (
+            <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
+              {overview.filter(([, v]) => v !== undefined).map(([label, value]) => (
+                <div key={label} className="flex items-baseline gap-2">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="font-bold">{value!.toLocaleString()}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
       )}
-      <nav aria-label="Admin tools" className="flex flex-wrap gap-3">
-        {links.map((l) => (
-          <Link key={l.to} to={l.to} className="btn-secondary">{l.label}</Link>
-        ))}
-      </nav>
+
+      {groups.map((g) => {
+        const tools = g.tools.filter(Boolean) as Exclude<Tool, false>[];
+        if (!tools.length) return null;
+        return (
+          <section key={g.title} aria-label={g.title}>
+            <h2 className="text-lg font-bold">{g.title}</h2>
+            <p className="mb-3 text-sm text-muted">{g.sub}</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {tools.map((tool) => (
+                <Link key={tool.to} to={tool.to} className="card flex items-center gap-3 py-3.5 hover:bg-brand-soft">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={tool.icon} className="h-5 w-5" /></span>
+                  <span className="min-w-0">
+                    <strong className="block truncate text-sm">{tool.label}</strong>
+                    <small className="block truncate text-xs text-muted">{tool.sub}</small>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

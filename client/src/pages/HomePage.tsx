@@ -13,8 +13,16 @@ import { useLang } from '../lib/i18n';
 import { Icon } from '../components/Layout';
 
 function StatusPanel() {
-  const { me } = useAuth();
+  const { me, isOffice } = useAuth();
   const profile = me?.profile;
+  if (isOffice && profile) {
+    return (
+      <Alert tone="ok" title={`Signed in as ${profile.full_name}`}>
+        <p>This is an office account. Your work is in the Office dashboard.</p>
+        <Link to="/admin" className="btn-primary mt-3">Open the Office dashboard</Link>
+      </Alert>
+    );
+  }
   if (me && !profile) {
     return (
       <Alert tone="warn" title="Finish your profile to use resident services">
@@ -127,7 +135,7 @@ function UpcomingEvents() {
 }
 
 export function HomePage() {
-  const { session, me } = useAuth();
+  const { session, me, isOffice } = useAuth();
   const { t } = useLang();
   useEffect(() => {
     if (!me?.profile) return;
@@ -176,14 +184,14 @@ export function HomePage() {
       </section>
 
       <div className="space-y-4">
-        <CheckinPrompt />
-        <ReverifyPrompt />
+        {!isOffice && <CheckinPrompt />}
+        {!isOffice && <ReverifyPrompt />}
         {session && <StatusPanel />}
       </div>
 
       <div className="mt-1 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid content-start gap-5">
-          <section>
+          {!isOffice && <section>
             <SectionTitle title={t('How can we help?', 'Paano kami makakatulong?')} sub={t('A few helpful places to start', 'Ilang lugar para magsimula')} />
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
               {quick.map((q) => (
@@ -194,8 +202,8 @@ export function HomePage() {
                 </Link>
               ))}
             </div>
-          </section>
-          <ResidentIdPromo />
+          </section>}
+          {!isOffice && <ResidentIdPromo />}
           <section>
             <SectionTitle title={t('Community updates', 'Mga balita sa komunidad')} sub={t('The latest from your barangay', 'Pinakabago mula sa barangay')} />
             <div className="card">

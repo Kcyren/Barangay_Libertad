@@ -177,14 +177,19 @@ async function main() {
     }
     if (account.key === 'super') superId.value = userId;
 
+    // Accounts with a role are office logins, not residents: no personal details, not in the population.
+    const office = account.roles.length > 0;
+    const { error: metaError } = await db.auth.admin.updateUserById(userId, { app_metadata: { office_account: office } });
+    if (metaError) fail(`mark ${account.email}`, metaError);
     const { error: profileError } = await db.from('profiles').upsert({
       id: userId,
       email: account.email,
       full_name: account.full_name,
       birthdate: account.birthdate,
-      sex: account.sex,
-      purok_id: purokId,
-      address: 'Sample Street, Barangay Libertad',
+      sex: office ? null : account.sex,
+      purok_id: office ? null : purokId,
+      phone: null,
+      address: office ? 'Barangay Hall' : 'Sample Street, Barangay Libertad',
       status: account.status,
       verified_at: account.status === 'verified' ? new Date().toISOString() : null,
     });
@@ -237,7 +242,8 @@ async function main() {
         if (error) fail('verification request', error);
       }
     }
-    if (account.status === 'verified') await residentFromProfile(userId, null);
+    if (office) await db.from('residents').delete().eq('profile_id', userId).eq('source', 'account');
+    else if (account.status === 'verified') await residentFromProfile(userId, null);
     console.log(`  account ready: ${account.email} (${account.roles.join(', ') || account.status})`);
   }
 

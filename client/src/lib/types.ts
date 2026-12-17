@@ -43,6 +43,8 @@ export interface Me {
     purok_id: string | null;
     purok: { id: string; name: string } | null;
   } | null;
+  /** Office login: not a resident, no personal details. */
+  office_account?: boolean;
   roles: RoleName[];
   managedOffices: OfficeRef[];
   memberOffices: OfficeRef[];

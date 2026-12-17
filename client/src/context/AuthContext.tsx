@@ -17,6 +17,8 @@ interface AuthState {
   signOut: () => Promise<void>;
   hasRole: (...roles: RoleName[]) => boolean;
   isAdmin: boolean;
+  /** An office login (System Administrator, Punong Barangay account...): not a resident, no personal details. */
+  isOffice: boolean;
   applyPreferences: (prefs: Partial<Preferences>) => void;
 }
 
@@ -104,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       hasRole,
       isAdmin: roles.length > 0,
+      isOffice: !!me?.office_account,
       applyPreferences,
     };
   }, [session, me, bootstrap, loading, recovering, loadMe, applyPreferences]);

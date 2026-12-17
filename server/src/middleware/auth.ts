@@ -33,6 +33,8 @@ export interface AuthContext {
   managedOfficeIds: string[];
   /** Offices this user is an active member of (term in force). */
   memberOfficeIds: string[];
+  /** An office login (System Administrator, Punong Barangay account...): not a resident, no personal details. */
+  officeAccount: boolean;
 }
 
 // Global form works with both npm and pnpm installs (pnpm does not expose express-serve-static-core).
@@ -45,7 +47,7 @@ declare global {
   }
 }
 
-export async function loadContext(userId: string, email: string): Promise<AuthContext> {
+export async function loadContext(userId: string, email: string, officeAccount = false): Promise<AuthContext> {
   const [profileRes, rolesRes, membersRes] = await Promise.all([
     db.from('profiles').select('*').eq('id', userId).maybeSingle(),
     db.from('user_roles').select('expires_at, roles(name, office_id)').eq('user_id', userId),
@@ -81,7 +83,7 @@ export async function loadContext(userId: string, email: string): Promise<AuthCo
           .map((m) => m.office_id)
       : [];
 
-  return { userId, email, profile, roles, managedOfficeIds, memberOfficeIds };
+  return { userId, email, profile, roles, managedOfficeIds, memberOfficeIds, officeAccount };
 }
 
 /** Verifies the Supabase access token and loads the caller's profile and roles. */
@@ -91,7 +93,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   if (!token) throw unauthorized();
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) throw unauthorized('Your session has expired. Please log in again.');
-  req.auth = await loadContext(data.user.id, data.user.email ?? '');
+  req.auth = await loadContext(data.user.id, data.user.email ?? '', data.user.app_metadata?.office_account === true);
   next();
 }
 

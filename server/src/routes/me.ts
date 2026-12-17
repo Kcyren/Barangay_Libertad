@@ -48,6 +48,7 @@ meRouter.get('/me', requireAuth, async (req, res) => {
   }[];
   res.json({
     user: { id: ctx.userId, email: ctx.email },
+    office_account: ctx.officeAccount,
     profile: ctx.profile ? { ...ctx.profile, purok } : null,
     roles: ctx.roles,
     managedOffices: offices.filter((o) => ctx.managedOfficeIds.includes(o.id)),

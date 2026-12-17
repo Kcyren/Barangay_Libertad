@@ -245,7 +245,54 @@ function AvailabilitySettings() {
   );
 }
 
+const ROLE_LABEL: Record<string, string> = {
+  super_admin: 'Super Admin (System Administrator)',
+  barangay_admin: 'Barangay Admin',
+  sk_admin: 'SK Admin',
+  health_admin: 'Health Admin',
+  tanod_admin: 'Tanod Admin',
+  vawc_desk: 'VAWC Desk',
+};
+
+/** Office logins are not residents: they show the login and its access, never personal details. */
+function OfficeAccount() {
+  const { me } = useAuth();
+  if (!me) return null;
+  return (
+    <section className="card" aria-labelledby="office">
+      <h2 id="office" className="text-lg font-semibold">Office account</h2>
+      <p className="mt-1 text-sm text-muted">This login belongs to the office, not to a resident, so it has no personal details and is not counted in the population.</p>
+      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-[160px_1fr]">
+        <dt className="text-muted">Account name</dt>
+        <dd className="font-semibold">{me.profile?.full_name}</dd>
+        <dt className="text-muted">Sign-in</dt>
+        <dd className="font-mono">{me.user.email}</dd>
+        <dt className="text-muted">Access</dt>
+        <dd className="flex flex-wrap gap-1.5">{me.roles.map((r) => <span key={r} className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand">{ROLE_LABEL[r] ?? r}</span>)}</dd>
+        {me.managedOffices.length > 0 && !me.roles.includes('super_admin') && (
+          <>
+            <dt className="text-muted">Office</dt>
+            <dd>{me.managedOffices.map((o) => o.name).join(', ')}</dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
+
 export function SettingsPage() {
+  const { isOffice } = useAuth();
+  if (isOffice) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Account settings" />
+        <OfficeAccount />
+        <AccessibilitySettings />
+        <AvailabilitySettings />
+        <PasswordSettings />
+      </div>
+    );
+  }
   return (
     <div className="space-y-5">
       <PageHeader title="Settings" />

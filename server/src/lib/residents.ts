@@ -16,6 +16,12 @@ const norm = (v: string | null | undefined) => (v ?? '').trim().toLowerCase();
 
 type Fields = Record<string, unknown> & { last_name: string; first_name: string; middle_name: string | null; birthdate: string };
 
+/** Office logins (System Administrator, Punong Barangay account...) are marked in the account's app metadata. */
+export async function isOfficeAccount(userId: string): Promise<boolean> {
+  const { data } = await db.auth.admin.getUserById(userId);
+  return data.user?.app_metadata?.office_account === true;
+}
+
 async function findMatch(profileId: string, f: Fields): Promise<{ id: string; profile_id: string | null } | null> {
   const byAccount = await db.from('residents').select('id, profile_id').eq('profile_id', profileId).maybeSingle();
   if (byAccount.data) return byAccount.data;
@@ -56,6 +62,7 @@ export async function residentFromProfile(profileId: string, actor: string | nul
   try {
     const { data: p } = await db.from('profiles').select('*').eq('id', profileId).maybeSingle();
     if (!p) return;
+    if (await isOfficeAccount(profileId)) return; // office logins are not residents
     const full = String(p.full_name ?? '').trim();
     const last = (p.last_name as string | null)?.trim() || full.split(/\s+/).pop() || full;
     const first = (p.first_name as string | null)?.trim() || full.replace(/\s+\S+$/, '') || full;
