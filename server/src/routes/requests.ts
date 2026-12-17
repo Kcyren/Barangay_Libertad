@@ -11,6 +11,7 @@ import { audit, notify } from '../lib/audit.js';
 import { emailUsers } from '../lib/mailer.js';
 import { removeFiles, saveFile, signedUrls } from '../lib/files.js';
 import { subjectFor } from '../lib/staff.js';
+import { recordServiceFee } from './funds.js';
 
 /**
  * Request engine: barangay clearance first, then every other certificate,
@@ -602,6 +603,7 @@ requestsRouter.post('/manage/requests/:id/release', async (req, res) => {
     await db.from('document_requests').update({ status: 'released', released_at: now, released_by: req.auth!.userId, or_number: input.or_number || null }).eq('id', id).eq('status', 'ready').select('*').single(),
   ) as DocRequest;
   await event(id, req.auth!.userId, 'ready', 'released', null);
+  await recordServiceFee(updated, type.name, req.auth!.userId);
   await tellResident(updated, type, 'released', updated.valid_until ? `Valid until ${updated.valid_until}.` : '');
   await audit(req, 'request.released', { type: 'document_request', id }, { checklist: input, request_number: r.request_number });
   res.json({ ok: true });

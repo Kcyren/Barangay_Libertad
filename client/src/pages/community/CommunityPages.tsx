@@ -31,6 +31,7 @@ const TILES = [
   { key: 'jobs', to: '/community/jobs', title: 'Jobs and livelihood', text: 'Openings and trainings checked by the barangay.' },
   { key: 'projects', to: '/community/projects', title: 'Projects', text: 'Roads, drainage and buildings: status and photos.' },
   { key: 'transparency', to: '/community/transparency', title: 'Transparency board', text: 'Budgets, spending reports and project lists.' },
+  { key: 'funds', to: '/transparency', title: 'Barangay funds', text: 'Money in and out, fees, receipts. View and download.' },
   { key: 'ordinances', to: '/community/ordinances', title: 'Ordinances', text: 'Ordinances, resolutions and session minutes.' },
 ];
 

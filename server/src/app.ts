@@ -22,6 +22,7 @@ import { protectionRouter } from './routes/protection.js';
 import { operationsRouter } from './routes/operations.js';
 import { communityRouter } from './routes/community.js';
 import { extrasRouter } from './routes/extras.js';
+import { fundsRouter } from './routes/funds.js';
 
 export function createApp() {
   const app = express();
@@ -37,7 +38,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
-  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter, chatsRouter, reportsRouter, alertsRouter, searchRouter, requestsRouter, residentReportsRouter, programsRouter, contactRouter, protectionRouter, operationsRouter, communityRouter, extrasRouter);
+  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter, chatsRouter, reportsRouter, alertsRouter, searchRouter, requestsRouter, residentReportsRouter, programsRouter, contactRouter, protectionRouter, operationsRouter, communityRouter, extrasRouter, fundsRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });

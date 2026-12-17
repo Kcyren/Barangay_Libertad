@@ -8,7 +8,7 @@
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/((?!api/|assets/|sw.js|manifest.webmanifest|favicon.svg|default-avatar.svg).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|sw.js|manifest.webmanifest|favicon.svg|default-avatar.svg|.*\\.png$).*)", "destination": "/index.html" }
   ],
   "crons": [{ "path": "/api/jobs/daily", "schedule": "0 22 * * *" }]
 }

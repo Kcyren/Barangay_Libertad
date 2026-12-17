@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './context/AuthContext';
+import { LanguageProvider } from './lib/i18n';
 import { Layout } from './components/Layout';
 import { RequireAnyAdmin, RequireAuth, RequireRole } from './components/guards';
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from './pages/AuthPages';
@@ -75,6 +76,9 @@ const PickupSlotsPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then
 const PurokLeadersPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PurokLeadersPage })));
 const PurokPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PurokPage })));
 const ReverifyPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.ReverifyPage })));
+const AccountPage = lazy(() => import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })));
+const FundsPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsPage })));
+const FundsAdminPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsAdminPage })));
 const StatsPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage })));
 
 /** Logged-out visitors see the landing page; signed-in users without a profile finish it first. */
@@ -88,6 +92,7 @@ function Home() {
 export function App() {
   return (
     <BrowserRouter>
+      <LanguageProvider>
       <AuthProvider>
         <Suspense fallback={<Spinner />}>
         <Routes>
@@ -101,7 +106,7 @@ export function App() {
             <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
             <Route path="checkin" element={<RequireAuth><CheckinPage /></RequireAuth>} />
             <Route path="calamity/:id" element={<RequireAuth><CalamityBoardPage /></RequireAuth>} />
-            <Route path="services" element={<RequireAuth><ServicesPage /></RequireAuth>} />
+            <Route path="services" element={<ServicesPage />} />
             <Route path="services/request" element={<RequireAuth><RequestFormPage /></RequireAuth>} />
             <Route path="services/request/:slug" element={<RequireAuth><RequestFormPage /></RequireAuth>} />
             <Route path="requests" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
@@ -125,6 +130,9 @@ export function App() {
             <Route path="community/projects/:id" element={<ProjectDetailPage />} />
             <Route path="community/transparency" element={<TransparencyPage />} />
             <Route path="community/ordinances" element={<OrdinancesPage />} />
+            <Route path="community/funds" element={<Navigate to="/transparency" replace />} />
+            <Route path="transparency" element={<FundsPage />} />
+            <Route path="account" element={<AccountPage />} />
             <Route path="purok" element={<RequireAuth><PurokPage /></RequireAuth>} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="rules" element={<RulesPage />} />
@@ -165,6 +173,7 @@ export function App() {
             <Route path="admin/pickup-slots" element={<RequireAuth><RequireRole roles={['barangay_admin']}><PickupSlotsPage /></RequireRole></RequireAuth>} />
             <Route path="admin/purok-leaders" element={<RequireAuth><RequireRole roles={['barangay_admin']}><PurokLeadersPage /></RequireRole></RequireAuth>} />
             <Route path="admin/reverify" element={<RequireAuth><RequireRole roles={['barangay_admin']}><ReverifyPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/funds" element={<RequireAuth><RequireRole roles={['barangay_admin']}><FundsAdminPage /></RequireRole></RequireAuth>} />
             <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
             <Route path="admin/settings" element={<RequireAuth><RequireRole roles={['super_admin']}><BarangaySettingsPage /></RequireRole></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -172,6 +181,7 @@ export function App() {
         </Routes>
         </Suspense>
       </AuthProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
 }

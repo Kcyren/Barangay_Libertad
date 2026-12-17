@@ -62,3 +62,24 @@ html[data-contrast="high"] a { text-decoration: underline; }
   }
   .card { @apply rounded-xl border border-line bg-surface p-4 sm:p-5; }
 }
+
+/* ---------------------------------------------------------------------
+   Polish: Philippine-flag accent strip, soft card depth, print layout
+   --------------------------------------------------------------------- */
+.flag-strip { background: linear-gradient(90deg, #0038a8 0 33%, #fcd116 33% 66%, #ce1126 66% 100%); }
+html[data-contrast="high"] .flag-strip { background: #000; }
+
+@layer components {
+  .card { box-shadow: 0 1px 2px rgba(16, 24, 20, 0.04), 0 4px 16px rgba(16, 24, 20, 0.04); }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.18em] text-muted; }
+  .stat-value { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
+}
+
+h1, h2, h3 { letter-spacing: -0.01em; }
+
+@media print {
+  header, footer, nav, .no-print, [data-no-print] { display: none !important; }
+  main { padding: 0 !important; max-width: none !important; }
+  .card { box-shadow: none; break-inside: avoid; }
+  html, body { background: #fff; }
+}

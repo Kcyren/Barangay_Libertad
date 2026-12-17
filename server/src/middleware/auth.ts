@@ -35,9 +35,13 @@ export interface AuthContext {
   memberOfficeIds: string[];
 }
 
-declare module 'express-serve-static-core' {
-  interface Request {
-    auth?: AuthContext;
+// Global form works with both npm and pnpm installs (pnpm does not expose express-serve-static-core).
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      auth?: AuthContext;
+    }
   }
 }
 
