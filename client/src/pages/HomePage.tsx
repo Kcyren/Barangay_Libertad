@@ -263,7 +263,7 @@ function ResidentIdPromo() {
       <div className="min-w-0 flex-1">
         <p className="eyebrow mb-1">{t('New · Online application', 'Bago · Online na pag-apply')}</p>
         <h3 className="font-[family-name:var(--font-display)] text-base font-bold sm:text-lg">{t('Get your Barangay Resident ID', 'Kumuha ng Barangay Resident ID')}</h3>
-        <p className="mt-1 text-[0.8rem] text-muted">{t('Fill in the form or let your National ID / Voter\'s ID fill it in, add a white-background photo, and claim it at the hall.', 'Punan ang form o gamitin ang iyong National ID / Voter\'s ID, maglagay ng litratong puti ang background, at kunin sa hall.')}</p>
+        <p className="mt-1 text-[0.8rem] text-muted">{t('No account needed. Fill in the form or let your National ID / Voter\'s ID fill it in, add a white-background photo, and claim it at the hall.', 'Hindi kailangan ng account. Punan ang form o gamitin ang iyong National ID / Voter\'s ID, maglagay ng litratong puti ang background, at kunin sa hall.')}</p>
         <span className="btn-primary mt-3 inline-flex min-h-10 px-4 text-sm">{t('Apply now', 'Mag-apply na')} <Icon name="arrow" className="h-[15px] w-[15px]" /></span>
       </div>
     </Link>

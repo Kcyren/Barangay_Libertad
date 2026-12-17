@@ -9,6 +9,7 @@ import { SignaturePad } from '../../components/SignaturePad';
 import { SAMPLE_CARD, type CardSettings } from '../../components/ResidentIdCard';
 import { checkIdPhoto, type PhotoCheck } from '../../lib/idPhoto';
 import { scanId, type IdKind, type ScannedFields } from '../../lib/idScan';
+import { signInAny } from '../AuthPages';
 import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, samplePhotoDataUrl, type IdApplication } from './shared';
 
 type Form = {
@@ -46,6 +47,7 @@ export function ResidentIdPage() {
   const [settings, setSettings] = useState<CardSettings | null>(null);
   const [error, setError] = useState('');
   const [applying, setApplying] = useState(false);
+  const [guestDone, setGuestDone] = useState<GuestDone | null>(null);
   const verified = me?.profile?.status === 'verified';
 
   const load = () => {
@@ -72,7 +74,30 @@ export function ResidentIdPage() {
     />
   );
 
-  if (!session || !verified) {
+  if (guestDone) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <GuestDoneCard done={guestDone} onContinue={() => { setGuestDone(null); load(); }} />
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <Steps />
+        <Alert tone="info" title={t('No account needed', 'Hindi kailangan ng account')}>
+          {t('Fill in the form below. It also makes your account: once your ID is approved you sign in with your Resident ID number and the password you choose here.', 'Punan ang form sa ibaba. Gagawa rin ito ng iyong account: kapag naaprubahan ang ID, mag-sign in gamit ang Resident ID number at ang password na pipiliin mo rito.')}{' '}
+          <Link to="/login" className="font-semibold underline">{t('Already have an account? Sign in.', 'May account na? Mag-sign in.')}</Link>
+        </Alert>
+        <ApplicationForm settings={fallbackSettings} guest onDone={load} onGuestDone={setGuestDone} />
+      </div>
+    );
+  }
+
+  if (!verified && !(apps && apps.length > 0)) {
     return (
       <div className="space-y-6">
         {header}
@@ -81,14 +106,7 @@ export function ResidentIdPage() {
           <div className="card space-y-3">
             <h2 className="text-lg font-bold">{t('Who can apply', 'Sino ang puwedeng mag-apply')}</h2>
             <p className="text-sm text-muted">{t('Verified residents of the barangay. Prepare a front-facing photo on a plain white background. Your National ID or Voter\'s ID can fill in the form for you.', 'Mga verified na residente ng barangay. Maghanda ng litratong nakaharap at puti ang background. Ang iyong National ID o Voter\'s ID ay puwedeng gamitin para awtomatikong mapunan ang form.')}</p>
-            {!session ? (
-              <div className="flex flex-wrap gap-2">
-                <Link to="/login" className="btn-primary">{t('Sign in to apply', 'Mag-sign in para mag-apply')}</Link>
-                <Link to="/signup" className="btn-secondary">{t('Create an account', 'Gumawa ng account')}</Link>
-              </div>
-            ) : (
-              <Alert tone="warn">{t('The Resident ID opens once your account is verified.', 'Bubukas ang Resident ID kapag na-verify na ang iyong account.')}</Alert>
-            )}
+            {apps === null && me?.profile ? <Spinner /> : <Alert tone="warn">{t('The Resident ID opens once your account is verified.', 'Bubukas ang Resident ID kapag na-verify na ang iyong account.')}</Alert>}
           </div>
           <div className="card">
             <p className="eyebrow mb-3">{t('Sample', 'Halimbawa')}</p>
@@ -240,7 +258,29 @@ function StatusView({ app, settings, onChange }: { app: IdApplication; settings:
 
 // ------------------------------------------------------------------ the form
 
-function ApplicationForm({ settings, existing, onDone }: { settings: CardSettings; existing?: IdApplication; onDone: () => void }) {
+type GuestDone = { reference_no: string; login: string; signedIn: boolean };
+
+function GuestDoneCard({ done, onContinue }: { done: GuestDone; onContinue: () => void }) {
+  const { t } = useLang();
+  return (
+    <div className="card mx-auto max-w-xl space-y-4 text-center">
+      <p className="text-4xl text-ok" aria-hidden>✓</p>
+      <h2 className="text-xl font-bold">{t('Application sent', 'Naipadala ang application')}</h2>
+      <p className="text-sm text-muted">{t('Your reference number. Write it down or take a screenshot:', 'Ang iyong reference number. Isulat o i-screenshot:')}</p>
+      <p className="rounded-2xl border-2 border-dashed border-brand bg-brand-soft py-4 font-mono text-3xl font-extrabold tracking-widest text-brand">{done.reference_no}</p>
+      <ol className="space-y-1.5 text-left text-sm">
+        <li>1. {t('The barangay checks your details and photo (usually within a few working days).', 'Susuriin ng barangay ang iyong detalye at litrato (karaniwang ilang araw ng trabaho).')}</li>
+        <li>2. {t(`Until then, sign in with ${done.login} and your password to see the status.`, `Hanggang doon, mag-sign in gamit ang ${done.login} at ang password para makita ang status.`)}</li>
+        <li>3. {t('Once approved, sign in with your Resident ID number (for example 2026-00001) and the same password. You are then a verified resident and can request documents online.', 'Kapag naaprubahan, mag-sign in gamit ang Resident ID number (hal. 2026-00001) at ang parehong password. Verified resident ka na at puwedeng mag-request ng dokumento online.')}</li>
+      </ol>
+      {done.signedIn
+        ? <button type="button" className="btn-primary" onClick={onContinue}>{t('See my application', 'Tingnan ang aking application')}</button>
+        : <Link to="/login" className="btn-primary">{t('Sign in', 'Mag-sign in')}</Link>}
+    </div>
+  );
+}
+
+function ApplicationForm({ settings, existing, guest, onDone, onGuestDone }: { settings: CardSettings; existing?: IdApplication; guest?: boolean; onDone: () => void; onGuestDone?: (d: GuestDone) => void }) {
   const { me, bootstrap } = useAuth();
   const { t } = useLang();
   const p = me?.profile as (NonNullable<typeof me>['profile'] & { last_name?: string | null; first_name?: string | null; middle_name?: string | null; suffix?: string | null; civil_status?: string | null }) | undefined;
@@ -282,6 +322,7 @@ function ApplicationForm({ settings, existing, onDone }: { settings: CardSetting
   const [sig, setSig] = useState<{ blob: Blob; url: string } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useState({ email: '', password: '', confirm: '', consent: false });
 
   const purokName = bootstrap?.puroks.find((x) => x.id === form.purok_id)?.name ?? null;
   const preview = { ...form, purok_name: purokName, id_number: existing?.id_number ?? null };
@@ -304,6 +345,13 @@ function ApplicationForm({ settings, existing, onDone }: { settings: CardSetting
     if (photo && !photo.ok) return setError(t('Please fix the photo first.', 'Pakiayos muna ang litrato.'));
     if (photoOpen && !facing) return setError(t('Please confirm your photo follows the guide.', 'Pakikumpirma na sumusunod ang litrato sa gabay.'));
     if (existing && sigOpen && !sig) return setError(t('Please sign again.', 'Pakipirma muli.'));
+    if (guest) {
+      if (!form.sex) return setError(t('Choose male or female.', 'Pumili ng lalaki o babae.'));
+      if (!form.purok_id) return setError(t('Choose your purok.', 'Piliin ang iyong purok.'));
+      if (account.password.length < 8) return setError(t('The password needs at least 8 characters.', 'Kailangan ng hindi bababa sa 8 character ang password.'));
+      if (account.password !== account.confirm) return setError(t('The two passwords do not match.', 'Hindi magkapareho ang dalawang password.'));
+      if (!account.consent) return setError(t('Please agree to the privacy notice.', 'Pakisang-ayunan ang privacy notice.'));
+    }
     setBusy(true);
     try {
       const fd = new FormData();
@@ -311,6 +359,16 @@ function ApplicationForm({ settings, existing, onDone }: { settings: CardSetting
       if (!existing) fd.set('filled_from', filledFrom);
       if (photo && photoOpen) fd.set('photo', photo.blob, 'photo.jpg');
       if (sig && sigOpen) fd.set('signature', sig.blob, 'signature.png');
+      if (guest) {
+        fd.set('email', account.email.trim());
+        fd.set('password', account.password);
+        fd.set('privacy_consent', 'true');
+        const r = await api<{ reference_no: string; login: string }>('/resident-ids/guest', { method: 'POST', form: fd });
+        const failed = await signInAny(r.login, account.password);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        onGuestDone?.({ ...r, signedIn: !failed });
+        return;
+      }
       await api(existing ? `/resident-ids/${existing.id}/resubmit` : '/resident-ids', { method: 'POST', form: fd });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       onDone();
@@ -455,6 +513,28 @@ function ApplicationForm({ settings, existing, onDone }: { settings: CardSetting
         {section(existing ? 5 : 6, t('Your signature', 'Iyong pirma'), existing ? null : t('Optional. If you skip it, you sign the card at the hall.', 'Opsyonal. Kung lalaktawan, pipirma ka sa hall.'), (
           <SignaturePad disabled={!sigOpen} onChange={(b, url) => setSig(b && url ? { blob: b, url } : null)} />
         ), !sigOpen)}
+
+        {guest && section(7, t('Your account', 'Iyong account'), t('So you can check your application and sign in later. No email? Leave it blank: you will sign in with your reference, then your ID number.', 'Para makita mo ang application at makapag-sign in. Walang email? Iwanang blangko: magsa-sign in ka gamit ang reference, tapos ang ID number.'), (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label htmlFor="rid-email" className="field-label">Email <span className="font-normal text-muted">({t('optional', 'opsyonal')})</span></label>
+              <input id="rid-email" type="email" autoComplete="email" className="field-input" value={account.email} onChange={(e) => setAccount((a) => ({ ...a, email: e.target.value }))} />
+            </div>
+            <div>
+              <label htmlFor="rid-pw" className="field-label">{t('Choose a password', 'Pumili ng password')}</label>
+              <input id="rid-pw" type="password" autoComplete="new-password" minLength={8} required className="field-input" value={account.password} onChange={(e) => setAccount((a) => ({ ...a, password: e.target.value }))} />
+              <p className="mt-1 text-xs text-muted">{t('At least 8 characters.', 'Hindi bababa sa 8 character.')}</p>
+            </div>
+            <div>
+              <label htmlFor="rid-pw2" className="field-label">{t('Type it again', 'Ulitin')}</label>
+              <input id="rid-pw2" type="password" autoComplete="new-password" required className="field-input" value={account.confirm} onChange={(e) => setAccount((a) => ({ ...a, confirm: e.target.value }))} />
+            </div>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" className="mt-1" checked={account.consent} onChange={(e) => setAccount((a) => ({ ...a, consent: e.target.checked }))} />
+              <span>{t('I agree that the barangay keeps these details in its residents list and uses them for my ID and barangay services (Data Privacy Act, RA 10173).', 'Pumapayag ako na itago ng barangay ang mga detalyeng ito sa listahan ng mga residente at gamitin para sa aking ID at serbisyo ng barangay (Data Privacy Act, RA 10173).')} <Link to="/privacy" className="underline">{t('Privacy notice', 'Privacy notice')}</Link></span>
+            </label>
+          </div>
+        ))}
 
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="flex flex-wrap items-center gap-3">

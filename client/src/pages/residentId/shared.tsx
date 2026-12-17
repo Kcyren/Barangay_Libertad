@@ -10,6 +10,8 @@ export type IdApplication = CardData & {
   civil_status: string | null;
   purok_id: string | null;
   filled_from: string;
+  reference_no?: string | null;
+  created_via?: 'account' | 'guest';
   issued_at: string | null;
   reject_reason: string | null;
   change_fields: string[];

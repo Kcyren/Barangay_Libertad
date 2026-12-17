@@ -149,7 +149,8 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
   const prof = app.profile;
   const norm = (s?: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const nameOnCard = [app.first_name, app.middle_name, app.last_name, app.suffix].filter(Boolean).join(' ');
-  const compare = prof
+  const guest = app.created_via === 'guest';
+  const compare = prof && !guest
     ? [
         [t('Name', 'Pangalan'), prof.full_name, nameOnCard],
         [t('Date of birth', 'Kapanganakan'), formatDate(prof.birthdate), formatDate(app.birthdate)],
@@ -161,6 +162,12 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
     <div className="mt-3 grid gap-5 border-t border-line pt-4 lg:grid-cols-[340px_1fr]">
       <CardPreview data={app} settings={settings} images={{ photo: app.photo_url, signature: app.signature_url, pbSignature: app.pb_signature_url }} sample={!app.id_number} allowDownload={!!app.id_number} fileBase={`resident-id-${app.id_number ?? 'draft'}`} />
       <div className="space-y-4">
+        {guest && (
+          <Alert tone="warn" title={t('Applied without an account', 'Nag-apply nang walang account')}>
+            {t(`Reference ${app.reference_no ?? ''}. There is no verified account to compare with, so check the details against a valid ID when the person claims the card. Approving also verifies their new account and adds them to the residents list.`, `Reference ${app.reference_no ?? ''}. Walang verified account na maihahambing, kaya suriin ang detalye laban sa valid ID kapag kinuha ang card. Ang pag-apruba ay magve-verify rin ng bagong account at idadagdag sila sa listahan ng mga residente.`)}
+            <span className="mt-1 block text-xs">{t('Filled from', 'Pinunan mula sa')}: {app.filled_from === 'national_id' ? 'National ID' : app.filled_from === 'voters_id' ? "Voter's ID" : app.filled_from === 'other_id' ? t('Other ID', 'Ibang ID') : t('typed by the resident', 'tinype ng residente')}</span>
+          </Alert>
+        )}
         {compare.length > 0 && (
           <div>
             <p className="mb-2 text-sm font-bold">{t('Compare with the verified account', 'Ihambing sa verified na account')}</p>

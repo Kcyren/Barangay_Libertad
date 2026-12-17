@@ -3,6 +3,23 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Alert } from '../components/ui';
+import { api, errorMessage } from '../lib/api';
+
+/** Sign in with an email, or a Resident ID number / application reference. */
+export async function signInAny(login: string, password: string): Promise<string | null> {
+  const value = login.trim();
+  if (value.includes('@')) {
+    const { error } = await supabase.auth.signInWithPassword({ email: value, password });
+    return error ? friendly(error.message) : null;
+  }
+  try {
+    const t = await api<{ access_token: string; refresh_token: string }>('/api/auth/id-login', { method: 'POST', json: { login: value, password } });
+    const { error } = await supabase.auth.setSession(t);
+    return error ? friendly(error.message) : null;
+  } catch (e) {
+    return errorMessage(e);
+  }
+}
 
 function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -60,10 +77,10 @@ export function LoginPage() {
     e.preventDefault();
     setBusy(true);
     setError('');
-    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const err = await signInAny(email, password);
     setBusy(false);
     if (err) {
-      setError(friendly(err.message));
+      setError(err);
       return;
     }
     const from = (location.state as { from?: string } | null)?.from;
@@ -73,12 +90,13 @@ export function LoginPage() {
   return (
     <AuthCard title="Log in">
       <GoogleButton label="Log in with Google" />
-      <div className="my-5 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-muted"><span className="h-px flex-1 bg-line" />or use email<span className="h-px flex-1 bg-line" /></div>
+      <div className="my-5 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-muted"><span className="h-px flex-1 bg-line" />or use email or Resident ID<span className="h-px flex-1 bg-line" /></div>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
         <div>
-          <label htmlFor="email" className="field-label">Email</label>
-          <input id="email" type="email" autoComplete="email" required className="field-input" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label htmlFor="email" className="field-label">Email or Resident ID no.</label>
+          <input id="email" type="text" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required className="field-input" placeholder="you@gmail.com or 2026-00001" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <p className="mt-1 text-xs text-muted">Applied for a Resident ID without an email? Use your ID number, or your reference (RID-…) while it is being reviewed.</p>
         </div>
         <div>
           <label htmlFor="password" className="field-label">Password</label>
@@ -90,6 +108,9 @@ export function LoginPage() {
         <Link to="/forgot-password" className="font-medium text-brand underline">Forgot password?</Link>
         <Link to="/signup" className="font-medium text-brand underline">Create an account</Link>
       </div>
+      <p className="mt-4 rounded-xl bg-canvas p-3 text-sm text-muted">
+        No account yet? You can also <Link to="/services/resident-id" className="font-semibold text-brand underline">apply for a Resident ID</Link>. It makes your account too. Forgot the password of an account with no email? Ask at the barangay hall.
+      </p>
     </AuthCard>
   );
 }

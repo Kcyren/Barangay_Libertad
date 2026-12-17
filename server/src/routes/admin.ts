@@ -6,6 +6,7 @@ import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.
 import { ageOn, todayIso } from '../lib/age.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit, notify } from '../lib/audit.js';
+import { residentFromProfile } from '../lib/residents.js';
 import { emailUsers } from '../lib/mailer.js';
 
 export const adminRouter = Router();
@@ -154,6 +155,8 @@ adminRouter.post('/admin/verifications/:id/approve', verifier, async (req, res) 
       .update({ status: 'verified', status_reason: null, verified_at: new Date().toISOString(), verified_by: req.auth!.userId })
       .eq('id', request.user_id),
   );
+  // The person joins the residents list (or is linked to the record staff made).
+  await residentFromProfile(request.user_id, req.auth!.userId);
   // Data Privacy Act: the ID photo is not needed once the account is verified.
   if (before?.id_photo_path) await db.storage.from(BUCKET_ID_DOCS).remove([before.id_photo_path]);
 

@@ -82,6 +82,7 @@ function useCrumb() {
   const names: [string, string][] = [
     ['/admin/funds', t('Payments and funds', 'Bayarin at pondo')],
     ['/admin/team', t('Team and roles', 'Team at mga tungkulin')],
+    ['/admin/population', t('Population', 'Populasyon')],
     ['/admin', t('Office workspace', 'Workspace ng opisina')],
     ['/services', t('Services', 'Mga serbisyo')],
     ['/requests', t('Document requests', 'Mga hiling na dokumento')],
@@ -142,6 +143,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
       <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[#899cab]">Workspace</p>
       <nav aria-label="Workspace" className="grid gap-0.5">
         {isAdmin && link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
+        {isAdmin && link('/admin/population', 'chart', t('Population', 'Populasyon'))}
         {me?.roles.includes('super_admin') && link('/admin/team', 'users', t('Team and roles', 'Team at mga tungkulin'))}
         {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && link('/admin/inbox', 'inbox', 'Inbox')}
         {me?.profile && link('/settings', 'settings', 'Settings')}

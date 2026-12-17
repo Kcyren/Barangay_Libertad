@@ -11,6 +11,7 @@
  * inbox, so password resets and notices for every role reach you.
  */
 import { db, BUCKET_ID_DOCS } from '../src/supabase.js';
+import { residentFromProfile } from '../src/lib/residents.js';
 
 if (process.env.ALLOW_SEED !== 'true' || process.env.NODE_ENV === 'production') {
   console.error('Refusing to seed. Set ALLOW_SEED=true in server/.env, and never run this against production.');
@@ -229,6 +230,7 @@ async function main() {
         if (error) fail('verification request', error);
       }
     }
+    if (account.status === 'verified') await residentFromProfile(userId, null);
     console.log(`  account ready: ${account.email} (${account.roles.join(', ') || account.status})`);
   }
 

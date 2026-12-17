@@ -1,4 +1,8 @@
 import { Router } from 'express';
+import { randomInt } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import { rateLimit } from 'express-rate-limit';
+import { env } from '../env.js';
 import multer from 'multer';
 import { z } from 'zod';
 import { db } from '../supabase.js';
@@ -9,6 +13,8 @@ import { audit, notify } from '../lib/audit.js';
 import { removeFiles, saveFile, signedUrls } from '../lib/files.js';
 import { requireFeature } from '../lib/features.js';
 import { todayIso } from '../lib/age.js';
+import { residentFromIdApplication, residentFromProfile } from '../lib/residents.js';
+import { normalizeName } from '../lib/age.js';
 
 /**
  * Barangay Resident ID.
@@ -151,7 +157,13 @@ residentIdsRouter.post(
   upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]),
   async (req, res) => {
     const profile = req.auth!.profile!;
-    if (profile.status !== 'verified') throw forbidden('The Resident ID opens once your account is verified.');
+    if (profile.status !== 'verified') {
+      // An account made by the guest form (pending until its ID is approved) may apply again after a decline.
+      const guest = check(
+        await db.from('resident_id_applications').select('id').eq('user_id', req.auth!.userId).eq('created_via', 'guest').limit(1),
+      ) as { id: string }[];
+      if (!guest.length || profile.status !== 'pending') throw forbidden('The Resident ID opens once your account is verified.');
+    }
     const body = parse(applySchema, req.body);
     if (body.birthdate > todayIso()) throw badRequest('birthdate: The birth date cannot be in the future.');
 
@@ -306,8 +318,21 @@ residentIdsRouter.post('/manage/resident-ids/:id/approve', ...staff, async (req,
       .eq('id', id)
       .eq('status', 'pending'),
   );
+  // An account made by the guest form is verified by this approval: staff checked the person here.
+  const verified = check(
+    await db
+      .from('profiles')
+      .update({ status: 'verified', status_reason: null, verified_at: new Date().toISOString(), verified_by: req.auth!.userId })
+      .eq('id', row.user_id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle(),
+  );
+  if (verified) await residentFromProfile(row.user_id, req.auth!.userId);
+  // The approved details become the person's record in the residents list.
+  await residentFromIdApplication(id, req.auth!.userId);
   await audit(req, 'resident_id.approve', { type: 'resident_id', id }, { id_number: idNumber });
-  await notify(row.user_id, 'resident_id', 'Your Resident ID was approved', `ID No. ${idNumber}. We will let you know when it is ready to claim at the barangay hall.`, id);
+  await notify(row.user_id, 'resident_id', 'Your Resident ID was approved', `ID No. ${idNumber}. You can now sign in with this number and your password. We will let you know when the card is ready to claim at the barangay hall.`, id);
   res.json({ ok: true, id_number: idNumber });
 });
 
@@ -424,4 +449,132 @@ residentIdsRouter.delete('/manage/resident-ids/pb-signature', ...staff, async (r
   await removeFiles(BUCKET, [s.punong_barangay_signature_path]);
   await audit(req, 'resident_id.pb_signature', { type: 'settings', id: null }, { action: 'removed' });
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- guests
+
+/** Accounts made without an email get an address that never receives mail. */
+export const NO_EMAIL_DOMAIN = 'no-email.invalid'; // reserved name: mail to it can never be delivered
+const REF_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newReference = () => 'RID-' + Array.from({ length: 6 }, () => REF_CHARS[randomInt(REF_CHARS.length)]).join('');
+
+const guestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many applications from this connection. Try again later.' } });
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many sign-in attempts. Wait 15 minutes and try again.' } });
+
+const guestSchema = applySchema.extend({
+  sex: z.enum(['male', 'female'], { error: 'Choose male or female' }),
+  purok_id: z.uuid('Choose your purok'),
+  email: z.preprocess(blankToNull, z.email('Enter a valid email, or leave it blank').max(254).nullable()),
+  password: z.string().min(8, 'The password needs at least 8 characters').max(72),
+  privacy_consent: z.literal('true', { error: 'You must agree to the privacy notice' }),
+});
+
+/**
+ * Apply for a Resident ID without an account. The form makes a pending
+ * account with the password the person chose; approval verifies it.
+ * Until then they sign in with their email or the reference number.
+ */
+residentIdsRouter.post(
+  '/resident-ids/guest',
+  guestLimiter,
+  feature,
+  upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]),
+  async (req, res) => {
+    const { email, password, privacy_consent: _c, ...body } = parse(guestSchema, req.body);
+    if (body.birthdate > todayIso()) throw badRequest('birthdate: The birth date cannot be in the future.');
+    const fullName = normalizeName([body.first_name, body.middle_name, body.last_name, body.suffix].filter(Boolean).join(' '));
+
+    const same = check(
+      await db.from('profiles').select('id').ilike('full_name', fullName).eq('birthdate', body.birthdate).limit(1),
+    ) as { id: string }[];
+    if (same.length) throw conflict('You already have an account. Sign in first, then apply for your Resident ID.');
+
+    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+    const photo = files?.photo?.[0];
+    if (!photo) throw badRequest('photo: Please add your ID photo.');
+
+    const reference = newReference();
+    const loginEmail = email ?? `${reference.toLowerCase()}@${NO_EMAIL_DOMAIN}`;
+    const created = await db.auth.admin.createUser({ email: loginEmail, password, email_confirm: true, user_metadata: { full_name: fullName, via: 'resident_id' } });
+    if (created.error || !created.data.user) {
+      if (/already|registered|exists/i.test(created.error?.message ?? '')) throw conflict('This email already has an account. Sign in first, then apply for your Resident ID.');
+      if (/password/i.test(created.error?.message ?? '')) throw badRequest(`password: ${created.error!.message}`);
+      throw badRequest('Could not make your account. Check the email and try again.');
+    }
+    const userId = created.data.user.id;
+    const saved: (string | null)[] = [];
+    try {
+      const s = check(await db.from('barangay_settings').select('privacy_notice_version, community_rules_version').eq('id', 1).single()) as {
+        privacy_notice_version: string;
+        community_rules_version: string;
+      };
+      const civil = ['single', 'married', 'widowed', 'separated', 'annulled', 'live_in'].includes(body.civil_status ?? '') ? body.civil_status : null;
+      const { error: pErr } = await db.from('profiles').insert({
+        id: userId,
+        email: loginEmail,
+        full_name: fullName,
+        last_name: normalizeName(body.last_name),
+        first_name: normalizeName(body.first_name),
+        middle_name: body.middle_name ? normalizeName(body.middle_name) : null,
+        suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'].includes(body.suffix ?? '') ? body.suffix : null,
+        civil_status: civil,
+        birthdate: body.birthdate,
+        sex: body.sex,
+        purok_id: body.purok_id,
+        address: body.address,
+        phone: body.tel_no,
+        status: 'pending',
+      });
+      if (pErr) {
+        if (pErr.code === '23505') throw conflict('You already have an account. Sign in first, then apply for your Resident ID.');
+        throw badRequest('Could not save your details. Please check them and try again.');
+      }
+      await db.from('consents').insert({ user_id: userId, privacy_notice_version: s.privacy_notice_version, community_rules_version: s.community_rules_version, ip_address: req.ip ?? null });
+      await db.from('user_preferences').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
+
+      const savedPhoto = await saveFile(BUCKET, userId, photo, { label: 'The ID photo' });
+      saved.push(savedPhoto.path);
+      const sig = files?.signature?.[0];
+      const savedSig = sig ? await saveFile(BUCKET, userId, sig, { label: 'The signature' }) : null;
+      saved.push(savedSig?.path ?? null);
+
+      const app = check(
+        await db
+          .from('resident_id_applications')
+          .insert({ ...body, user_id: userId, photo_path: savedPhoto.path, signature_path: savedSig?.path ?? null, reference_no: reference, created_via: 'guest' })
+          .select('id')
+          .single(),
+      ) as { id: string };
+      await audit(req, 'resident_id.apply_guest', { type: 'resident_id', id: app.id }, { reference });
+      res.status(201).json({ id: app.id, reference_no: reference, login: email ?? reference });
+    } catch (err) {
+      await removeFiles(BUCKET, saved);
+      await db.auth.admin.deleteUser(userId); // the profile goes with it
+      throw err;
+    }
+  },
+);
+
+/**
+ * Sign in with a Resident ID number (2026-00001) or an application
+ * reference (RID-XXXXXX) and the password chosen on the form.
+ * Returns a normal session; the browser keeps it like any other sign-in.
+ */
+residentIdsRouter.post('/auth/id-login', loginLimiter, async (req, res) => {
+  const { login, password } = parse(z.object({ login: z.string().trim().min(4).max(40), password: z.string().min(1).max(72) }), req.body);
+  const code = login.toUpperCase();
+  const wrong = () => badRequest('Wrong ID number or password.');
+  let q = db.from('resident_id_applications').select('user_id, status').limit(1);
+  if (/^\d{4}-\d{5}$/.test(code)) q = q.eq('id_number', code);
+  else if (/^RID-[A-Z0-9]{6}$/.test(code)) q = q.eq('reference_no', code);
+  else throw badRequest('Enter your Resident ID number (for example 2026-00001), your reference (RID-…) or your email.');
+  const { data } = await q.maybeSingle();
+  if (!data) throw wrong();
+  const user = await db.auth.admin.getUserById(data.user_id);
+  const email = user.data.user?.email;
+  if (!email) throw wrong();
+  const auth = createClient(env.supabaseUrl, env.serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: session, error } = await auth.auth.signInWithPassword({ email, password });
+  if (error || !session.session) throw wrong();
+  res.json({ access_token: session.session.access_token, refresh_token: session.session.refresh_token });
 });

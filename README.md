@@ -109,6 +109,7 @@ More programs (for example Walang Gutom) are added as rows in `assistance_progra
 12. `20261217001100_report_categories.sql` (Katarungan pang Barangay and Disaster report types)
 13. `20261217001200_kp_cases.sql` (Katarungan pang Barangay case tracking)
 14. `20261217001300_more_services.sql` (full list of barangay services, grouped)
+15. `20261217001400_residents_population.sql` (residents list, Population page, Resident ID without an account)
 
 ## Deploying (Vercel free + Supabase free)
 
