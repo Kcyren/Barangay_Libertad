@@ -97,6 +97,7 @@ export function ResidentIdAdminPage() {
                   {a.print_count > 0 && ` · ${t('printed', 'na-print')} ×${a.print_count}`}
                 </p>
               </div>
+              {(a.duplicates?.length ?? 0) > 0 && <span className="rounded-full bg-danger/10 px-2.5 py-1 text-xs font-bold text-danger">⚠ {t('Possible duplicate', 'Posibleng doble')}</span>}
               <IdStatus status={a.status} />
               <button className="btn-secondary min-h-9 px-3 text-xs" onClick={() => setOpenId(openId === a.id ? null : a.id)}>{openId === a.id ? t('Close', 'Isara') : t('Open', 'Buksan')}</button>
               {openId === a.id && settings && (
@@ -182,7 +183,8 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
   const norm = (s?: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const nameOnCard = [app.first_name, app.middle_name, app.last_name, app.suffix].filter(Boolean).join(' ');
   const guest = app.created_via === 'guest';
-  const compare = prof && !guest
+  const unverified = !guest && !!prof && prof.status !== 'verified';
+  const compare = prof && !guest && !unverified
     ? [
         [t('Name', 'Pangalan'), prof.full_name, nameOnCard],
         [t('Date of birth', 'Kapanganakan'), formatDate(prof.birthdate), formatDate(app.birthdate)],
@@ -199,6 +201,38 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
             {t(`Reference ${app.reference_no ?? ''}. There is no verified account to compare with, so check the details against a valid ID when the person claims the card. Approving also verifies their new account and adds them to the residents list.`, `Reference ${app.reference_no ?? ''}. Walang verified account na maihahambing, kaya suriin ang detalye laban sa valid ID kapag kinuha ang card. Ang pag-apruba ay magve-verify rin ng bagong account at idadagdag sila sa listahan ng mga residente.`)}
             <span className="mt-1 block text-xs">{t('Filled from', 'Pinunan mula sa')}: {app.filled_from === 'national_id' ? 'National ID' : app.filled_from === 'voters_id' ? "Voter's ID" : app.filled_from === 'other_id' ? t('Other ID', 'Ibang ID') : t('typed by the resident', 'tinype ng residente')}</span>
           </Alert>
+        )}
+        {unverified && (
+          <Alert tone="warn" title={t('Account not yet verified', 'Hindi pa verified ang account')}>
+            {t('This person signed up but is not verified yet, so check the details against a valid ID when they claim the card. Approving this Resident ID also verifies their account and adds them to the residents list.', 'Nag-sign up ang taong ito pero hindi pa verified, kaya suriin ang detalye laban sa valid ID kapag kinuha ang card. Ang pag-apruba ng Resident ID ay magve-verify rin ng account at idadagdag sila sa listahan ng mga residente.')}
+          </Alert>
+        )}
+        {(app.duplicates?.length ?? 0) > 0 && (
+          <div className="rounded-xl border-2 border-danger/40 bg-danger/5 p-3">
+            <p className="text-sm font-bold text-danger">⚠ {t('Possible duplicate: same name and birthdate', 'Posibleng doble: parehong pangalan at kapanganakan')}</p>
+            <ul className="mt-2 space-y-2 text-sm">
+              {app.duplicates!.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 flex-1">
+                    {d.id_number ? `ID No. ${d.id_number}` : d.reference_no ?? t('Application', 'Application')}
+                    {d.middle_name ? ` · ${d.middle_name}` : ''} · {t('applied', 'nag-apply')} {formatDate(d.created_at)}
+                  </span>
+                  <IdStatus status={d.status} />
+                  {['pending', 'needs_changes'].includes(app.status) && (
+                    <button
+                      type="button"
+                      className="btn-secondary min-h-8 px-3 text-xs"
+                      disabled={busy}
+                      onClick={() => { if (confirm(t('Cancel THIS application as a duplicate? The other one stays.', 'Kanselahin ang application na ITO bilang doble? Mananatili ang isa.'))) void act('cancel-duplicate', { keep: d.id }); }}
+                    >
+                      {t('Cancel this one as duplicate', 'Kanselahin ito bilang doble')}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-muted">{t('Check the middle name and photo first: two different people can share a name and birthdate.', 'Suriin muna ang middle name at litrato: puwedeng magkapareho ang pangalan at kapanganakan ng dalawang tao.')}</p>
+          </div>
         )}
         {compare.length > 0 && (
           <div>

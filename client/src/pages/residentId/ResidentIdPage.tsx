@@ -6,10 +6,10 @@ import { useLang } from '../../lib/i18n';
 import { formatDate } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { SignaturePad } from '../../components/SignaturePad';
-import { SAMPLE_CARD, type CardSettings } from '../../components/ResidentIdCard';
+import { type CardSettings } from '../../components/ResidentIdCard';
 import { checkIdPhoto, type PhotoCheck } from '../../lib/idPhoto';
 import { readQr, readQrText, scanId, type IdKind, type ScanOutcome, type ScannedFields } from '../../lib/idScan';
-import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, samplePhotoDataUrl, type IdApplication } from './shared';
+import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, type IdApplication } from './shared';
 
 type Form = {
   last_name: string;
@@ -40,7 +40,7 @@ const EMPTY: Form = {
 const OPEN = ['pending', 'needs_changes', 'for_printing', 'printed'];
 
 export function ResidentIdPage() {
-  const { session, me, bootstrap } = useAuth();
+  const { session, me, bootstrap, refresh } = useAuth();
   const { t } = useLang();
   const [apps, setApps] = useState<IdApplication[] | null>(null);
   const [settings, setSettings] = useState<CardSettings | null>(null);
@@ -98,22 +98,20 @@ export function ResidentIdPage() {
     );
   }
 
-  if (!verified && !(apps && apps.length > 0)) {
+  const notYetVerified = !verified && (
+    <Alert tone="info" title={t('Your Resident ID verifies your account', 'Ang Resident ID ang magve-verify ng iyong account')}>
+      {t('Apply now. Once the barangay approves your Resident ID, your account becomes a verified resident account and you are counted in the barangay population.', 'Mag-apply na. Kapag inaprubahan ng barangay ang iyong Resident ID, magiging verified resident ang iyong account at mabibilang ka sa populasyon ng barangay.')}
+    </Alert>
+  );
+
+  // Signed in but never filled in the profile (for example a Google sign-in): the form makes it.
+  if (!me?.profile) {
     return (
       <div className="space-y-6">
         {header}
         <Steps />
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          <div className="card space-y-3">
-            <h2 className="text-lg font-bold">{t('Who can apply', 'Sino ang puwedeng mag-apply')}</h2>
-            <p className="text-sm text-muted">{t('Verified residents of the barangay. Prepare a front-facing photo on a plain white background. Your National ID or Voter\'s ID can fill in the form for you.', 'Mga verified na residente ng barangay. Maghanda ng litratong nakaharap at puti ang background. Ang iyong National ID o Voter\'s ID ay puwedeng gamitin para awtomatikong mapunan ang form.')}</p>
-            {apps === null && me?.profile ? <Spinner /> : <Alert tone="warn">{t('The Resident ID opens once your account is verified.', 'Bubukas ang Resident ID kapag na-verify na ang iyong account.')}</Alert>}
-          </div>
-          <div className="card">
-            <p className="eyebrow mb-3">{t('Sample', 'Halimbawa')}</p>
-            <CardPreview data={SAMPLE_CARD} settings={fallbackSettings} images={{ photo: samplePhotoDataUrl() }} sample />
-          </div>
-        </div>
+        {notYetVerified}
+        <ApplicationForm settings={fallbackSettings} newProfile onDone={() => { void refresh().then(load); }} />
       </div>
     );
   }
@@ -158,7 +156,8 @@ export function ResidentIdPage() {
       ) : (
         <>
           <Steps />
-          <ApplicationForm settings={settings} onDone={load} />
+          {notYetVerified}
+          <ApplicationForm settings={settings} onDone={() => { void refresh().then(load); }} />
         </>
       )}
     </div>
@@ -357,7 +356,7 @@ function TrackCard({ settings, initial }: { settings: CardSettings; initial?: Gu
   );
 }
 
-function ApplicationForm({ settings, existing, guest, track, onDone, onGuestDone }: { settings: CardSettings; existing?: IdApplication; guest?: boolean; track?: { reference: string; birthdate: string }; onDone: () => void; onGuestDone?: (d: GuestDone) => void }) {
+function ApplicationForm({ settings, existing, guest, newProfile, track, onDone, onGuestDone }: { settings: CardSettings; existing?: IdApplication; guest?: boolean; newProfile?: boolean; track?: { reference: string; birthdate: string }; onDone: () => void; onGuestDone?: (d: GuestDone) => void }) {
   const { me, bootstrap } = useAuth();
   const { t } = useLang();
   const p = me?.profile as (NonNullable<typeof me>['profile'] & { last_name?: string | null; first_name?: string | null; middle_name?: string | null; suffix?: string | null; civil_status?: string | null }) | undefined;
@@ -422,7 +421,7 @@ function ApplicationForm({ settings, existing, guest, track, onDone, onGuestDone
     if (photo && !photo.ok) return setError(t('Please fix the photo first.', 'Pakiayos muna ang litrato.'));
     if (photoOpen && !facing) return setError(t('Please confirm your photo follows the guide.', 'Pakikumpirma na sumusunod ang litrato sa gabay.'));
     if (existing && sigOpen && !sig) return setError(t('Please sign again.', 'Pakipirma muli.'));
-    if (guest) {
+    if (guest || newProfile) {
       if (!form.sex) return setError(t('Choose male or female.', 'Pumili ng lalaki o babae.'));
       if (!form.purok_id) return setError(t('Choose your purok.', 'Piliin ang iyong purok.'));
       if (!account.consent) return setError(t('Please agree to the privacy notice.', 'Pakisang-ayunan ang privacy notice.'));
@@ -442,6 +441,7 @@ function ApplicationForm({ settings, existing, guest, track, onDone, onGuestDone
         onGuestDone?.({ reference_no: r.reference_no, birthdate: form.birthdate });
         return;
       }
+      if (newProfile) fd.set('privacy_consent', 'true');
       if (track) {
         fd.set('reference', track.reference);
         fd.set('track_birthdate', track.birthdate);
@@ -591,12 +591,12 @@ function ApplicationForm({ settings, existing, guest, track, onDone, onGuestDone
           <SignaturePad disabled={!sigOpen} onChange={(b, url) => setSig(b && url ? { blob: b, url } : null)} />
         ), !sigOpen)}
 
-        {guest && section(7, t('Contact and consent', 'Contact at pahintulot'), t('No password needed. You get it at the hall with your card.', 'Hindi kailangan ng password. Makukuha mo ito sa hall kasama ng card.'), (
+        {(guest || newProfile) && section(7, guest ? t('Contact and consent', 'Contact at pahintulot') : t('Consent', 'Pahintulot'), guest ? t('No password needed. You get it at the hall with your card.', 'Hindi kailangan ng password. Makukuha mo ito sa hall kasama ng card.') : t('You keep signing in with this account.', 'Patuloy kang magsa-sign in gamit ang account na ito.'), (
           <div className="grid gap-4">
-            <div>
+            {guest && <div>
               <label htmlFor="rid-email" className="field-label">Email <span className="font-normal text-muted">({t('optional, for updates and password reset', 'opsyonal, para sa balita at pag-reset ng password')})</span></label>
               <input id="rid-email" type="email" autoComplete="email" className="field-input" value={account.email} onChange={(e) => setAccount((a) => ({ ...a, email: e.target.value }))} />
-            </div>
+            </div>}
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={account.consent} onChange={(e) => setAccount((a) => ({ ...a, consent: e.target.checked }))} />
               <span>{t('I agree that the barangay keeps these details in its residents list and uses them for my ID, my resident account and barangay services (Data Privacy Act, RA 10173).', 'Pumapayag ako na itago ng barangay ang mga detalyeng ito sa listahan ng mga residente at gamitin para sa aking ID, account at serbisyo ng barangay (Data Privacy Act, RA 10173).')} <Link to="/privacy" className="underline">{t('Privacy notice', 'Privacy notice')}</Link></span>

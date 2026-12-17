@@ -5,7 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { env } from '../env.js';
 import multer from 'multer';
 import { z } from 'zod';
-import { db } from '../supabase.js';
+import { db, BUCKET_ID_DOCS } from '../supabase.js';
 import { requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
@@ -91,6 +91,34 @@ type App = {
 
 const SELECT = '*, puroks(name)';
 
+/** Name key for matching the same person: case, accents, spaces and punctuation ignored. */
+const nameKey = (s: unknown) =>
+  String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const samePerson = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+  a.birthdate === b.birthdate && nameKey(a.last_name) === nameKey(b.last_name) && nameKey(a.first_name) === nameKey(b.first_name);
+
+type DupRow = { id: string; user_id: string; last_name: string; first_name: string; middle_name: string | null; birthdate: string; status: string; id_number: string | null; reference_no: string | null; created_at: string };
+const DUP_SELECT = 'id, user_id, last_name, first_name, middle_name, birthdate, status, id_number, reference_no, created_at';
+const LIVE = [...OPEN, 'released'];
+
+/** Applications (open or already released) for the same person: same first and last name and birthdate. */
+async function applicationsFor(people: { birthdate: string }[]) {
+  const dates = [...new Set(people.map((p) => p.birthdate).filter(Boolean))];
+  if (!dates.length) return [] as DupRow[];
+  return check(await db.from('resident_id_applications').select(DUP_SELECT).in('birthdate', dates).in('status', LIVE).limit(1000)) as DupRow[];
+}
+
+/** Stops a second application for someone who already has one in progress. */
+async function refuseDuplicate(body: { last_name: string; first_name: string; birthdate: string }) {
+  const dup = (await applicationsFor([body])).find((a) => OPEN.includes(a.status) && samePerson(a, body));
+  if (dup) {
+    throw conflict(
+      'An application for this person is already in progress' +
+        (dup.reference_no ? ` (reference ${dup.reference_no}). Check it with the reference and birthdate.` : '. Sign in to the account that applied to follow it.'),
+    );
+  }
+}
+
 async function settings() {
   return check(
     await db
@@ -153,29 +181,64 @@ residentIdsRouter.get('/resident-ids/mine', ...resident, async (req, res) => {
 
 residentIdsRouter.post(
   '/resident-ids',
-  ...resident,
+  requireAuth,
+  feature,
   upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]),
   async (req, res) => {
-    const profile = req.auth!.profile!;
-    if (profile.status !== 'verified') {
-      // An account made by the guest form (pending until its ID is approved) may apply again after a decline.
-      const guest = check(
-        await db.from('resident_id_applications').select('id').eq('user_id', req.auth!.userId).eq('created_via', 'guest').limit(1),
-      ) as { id: string }[];
-      if (!guest.length || profile.status !== 'pending') throw forbidden('The Resident ID opens once your account is verified.');
-    }
-    const body = parse(applySchema, req.body);
+    // Anyone signed in may apply, verified or not: an approved Resident ID is itself the proof
+    // of residence, so approval verifies the account (see approve below).
+    const profile = req.auth!.profile;
+    if (profile?.status === 'suspended') throw forbidden('This account is suspended. Please visit the barangay hall.');
+    const body = parse(profile ? applySchema : guestSchema.omit({ email: true }), req.body);
     if (body.birthdate > todayIso()) throw badRequest('birthdate: The birth date cannot be in the future.');
 
     const open = check(
       await db.from('resident_id_applications').select('id').eq('user_id', req.auth!.userId).in('status', OPEN).limit(1),
     ) as { id: string }[];
     if (open.length) throw conflict('You already have a Resident ID application in progress.');
+    await refuseDuplicate(body);
 
     const files = req.files as Record<string, Express.Multer.File[]> | undefined;
     const photo = files?.photo?.[0];
     if (!photo) throw badRequest('photo: Please add your ID photo.');
     const prefix = req.auth!.userId;
+
+    if (!profile) {
+      // Signed in (for example with Google) but never filled in the profile: the form makes it, pending until approval.
+      const fullName = normalizeName([body.first_name, body.middle_name, body.last_name, body.suffix].filter(Boolean).join(' '));
+      const same = check(
+        await db.from('profiles').select('id').ilike('full_name', fullName).eq('birthdate', body.birthdate).limit(1),
+      ) as { id: string }[];
+      if (same.length) throw conflict('This person already has an account. Sign in with that account to apply.');
+      const s = check(await db.from('barangay_settings').select('privacy_notice_version, community_rules_version').eq('id', 1).single()) as {
+        privacy_notice_version: string;
+        community_rules_version: string;
+      };
+      const civil = ['single', 'married', 'widowed', 'separated', 'annulled', 'live_in'].includes(body.civil_status ?? '') ? body.civil_status : null;
+      const { error: pErr } = await db.from('profiles').insert({
+        id: req.auth!.userId,
+        email: req.auth!.email ?? null,
+        full_name: fullName,
+        last_name: normalizeName(body.last_name),
+        first_name: normalizeName(body.first_name),
+        middle_name: body.middle_name ? normalizeName(body.middle_name) : null,
+        suffix: ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'].includes(body.suffix ?? '') ? body.suffix : null,
+        civil_status: civil,
+        birthdate: body.birthdate,
+        sex: body.sex,
+        purok_id: body.purok_id,
+        address: body.address,
+        phone: body.tel_no,
+        status: 'pending',
+      });
+      if (pErr) {
+        if (pErr.code === '23505') throw conflict('This person already has an account. Sign in with that account to apply.');
+        throw badRequest('Could not save your details. Please check them and try again.');
+      }
+      await db.from('consents').insert({ user_id: req.auth!.userId, privacy_notice_version: s.privacy_notice_version, community_rules_version: s.community_rules_version, ip_address: req.ip ?? null });
+      await db.from('user_preferences').upsert({ user_id: req.auth!.userId }, { onConflict: 'user_id', ignoreDuplicates: true });
+    }
+    delete (body as Record<string, unknown>).privacy_consent;
     const savedPhoto = await saveFile(BUCKET, prefix, photo, { label: 'The ID photo' });
     const sig = files?.signature?.[0];
     const savedSig = sig ? await saveFile(BUCKET, prefix, sig, { label: 'The signature' }) : null;
@@ -288,8 +351,16 @@ residentIdsRouter.get('/manage/resident-ids', ...staff, async (req, res) => {
     ),
   );
   const s = await settings();
+  // Flag other applications for the same person (open or already released) so staff can cancel the extra one.
+  const others = await applicationsFor(rows as unknown as { birthdate: string }[]);
+  const withDupes = rows.map((r) => ({
+    ...r,
+    duplicates: others
+      .filter((o) => o.id !== r.id && samePerson(o, r))
+      .map(({ id, status, id_number, reference_no, created_at, middle_name }) => ({ id, status, id_number, reference_no, created_at, middle_name })),
+  }));
   res.json({
-    applications: await withUrls(rows, { staff: true }),
+    applications: await withUrls(withDupes, { staff: true }),
     counts,
     punong_barangay_name: s.punong_barangay_name,
     has_pb_signature: !!s.punong_barangay_signature_path,
@@ -324,17 +395,31 @@ residentIdsRouter.post('/manage/resident-ids/:id/approve', ...staff, async (req,
       .eq('id', id)
       .eq('status', 'pending'),
   );
-  // An account made by the guest form is verified by this approval: staff checked the person here.
+  // An approved Resident ID is proof of residence: an account not yet verified is verified by it.
   const verified = check(
     await db
       .from('profiles')
       .update({ status: 'verified', status_reason: null, verified_at: new Date().toISOString(), verified_by: req.auth!.userId })
       .eq('id', row.user_id)
-      .eq('status', 'pending')
+      .in('status', ['pending', 'rejected'])
       .select('id')
       .maybeSingle(),
   );
-  if (verified) await residentFromProfile(row.user_id, req.auth!.userId);
+  if (verified) {
+    await residentFromProfile(row.user_id, req.auth!.userId);
+    // Any profile check still waiting is settled by this approval; its ID photo is no longer needed.
+    const waiting = check(
+      await db.from('verification_requests').select('id, id_photo_path').eq('user_id', row.user_id).eq('status', 'pending'),
+    ) as { id: string; id_photo_path: string | null }[];
+    if (waiting.length) {
+      await db
+        .from('verification_requests')
+        .update({ status: 'approved', reviewed_by: req.auth!.userId, reviewed_at: new Date().toISOString(), reason: 'Verified by Resident ID approval', id_photo_path: null })
+        .in('id', waiting.map((w) => w.id));
+      const photos = waiting.map((w) => w.id_photo_path).filter((p): p is string => !!p);
+      if (photos.length) await db.storage.from(BUCKET_ID_DOCS).remove(photos);
+    }
+  }
   // The approved details become the person's record in the residents list.
   await residentFromIdApplication(id, req.auth!.userId);
   await audit(req, 'resident_id.approve', { type: 'resident_id', id }, { id_number: idNumber });
@@ -344,7 +429,7 @@ residentIdsRouter.post('/manage/resident-ids/:id/approve', ...staff, async (req,
     'Your Resident ID was approved',
     row.created_via === 'guest'
       ? `ID No. ${idNumber}. You are now a verified resident. Claim your card at the barangay hall: you get your sign-in password there, then sign in with your ID number.`
-      : `ID No. ${idNumber}. We will let you know when the card is ready to claim at the barangay hall.`,
+      : `ID No. ${idNumber}.${verified ? ' Your account is now verified as a resident.' : ''} We will let you know when the card is ready to claim at the barangay hall.`,
     id,
   );
   res.json({ ok: true, id_number: idNumber });
@@ -369,6 +454,28 @@ residentIdsRouter.post('/manage/resident-ids/:id/request-changes', ...staff, asy
   );
   await audit(req, 'resident_id.request_changes', { type: 'resident_id', id }, { fields, note });
   await notify(row.user_id, 'resident_id', 'Please update your Resident ID application', note, id);
+  res.json({ ok: true });
+});
+
+/** Cancels an application that repeats another one for the same person; the other one stays. */
+residentIdsRouter.post('/manage/resident-ids/:id/cancel-duplicate', ...staff, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { keep } = parse(z.object({ keep: z.uuid() }), req.body);
+  const row = await load(id);
+  if (!['pending', 'needs_changes'].includes(row.status)) throw badRequest('Only an application not yet approved can be cancelled.');
+  const other = await load(keep);
+  if (other.id === row.id || !samePerson(other, row) || !LIVE.includes(other.status)) throw badRequest('These two applications are not for the same person.');
+  const label = (other.id_number as string | null) ?? (other.reference_no as string | null) ?? 'an earlier application';
+  const reason = `Duplicate: this person already has ${other.id_number ? `Resident ID No. ${label}` : `an application in progress (${label})`}.`;
+  check(
+    await db
+      .from('resident_id_applications')
+      .update({ status: 'cancelled', reject_reason: reason, reviewed_by: req.auth!.userId, reviewed_at: new Date().toISOString() })
+      .eq('id', id)
+      .in('status', ['pending', 'needs_changes']),
+  );
+  await audit(req, 'resident_id.cancel_duplicate', { type: 'resident_id', id }, { kept: keep });
+  await notify(row.user_id, 'resident_id', 'Your Resident ID application was cancelled', reason, id);
   res.json({ ok: true });
 });
 
@@ -508,6 +615,7 @@ residentIdsRouter.post(
     // Nobody knows this password: the real one is handed over with the card at the hall.
     const password = randomBytes(24).toString('base64url');
     if (body.birthdate > todayIso()) throw badRequest('birthdate: The birth date cannot be in the future.');
+    await refuseDuplicate(body);
     const fullName = normalizeName([body.first_name, body.middle_name, body.last_name, body.suffix].filter(Boolean).join(' '));
 
     const files = req.files as Record<string, Express.Multer.File[]> | undefined;

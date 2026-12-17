@@ -12,6 +12,8 @@ export type IdApplication = CardData & {
   filled_from: string;
   reference_no?: string | null;
   created_via?: 'account' | 'guest';
+  /** Staff only: other applications for the same person (same first and last name and birthdate). */
+  duplicates?: { id: string; status: IdApplication['status']; id_number: string | null; reference_no: string | null; created_at: string; middle_name: string | null }[];
   issued_at: string | null;
   reject_reason: string | null;
   change_fields: string[];

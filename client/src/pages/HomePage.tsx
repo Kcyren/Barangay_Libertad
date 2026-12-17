@@ -19,7 +19,11 @@ function StatusPanel() {
     return (
       <Alert tone="warn" title="Finish your profile to use resident services">
         <p>You are signed in, but the barangay doesn't have your details yet. You can still read the public pages.</p>
-        <Link to="/onboarding" className="btn-primary mt-3">Complete your profile</Link>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link to="/services/resident-id" className="btn-primary">Apply for a Resident ID</Link>
+          <Link to="/onboarding" className="btn-secondary">Complete your profile</Link>
+        </div>
+        <p className="mt-2 text-xs">An approved Resident ID verifies your account as a barangay resident.</p>
       </Alert>
     );
   }
@@ -30,6 +34,7 @@ function StatusPanel() {
         <Alert tone="warn" title="Your account is waiting for verification">
           You sent your details on {formatDate(me?.verification?.created_at)}. A Barangay Admin will check them against barangay
           records. Until then you can read public announcements and the officials directory.
+          <Link to="/services/resident-id" className="mt-2 block font-semibold underline">Apply for your Resident ID: once approved, your account is verified.</Link>
         </Alert>
       );
     case 'rejected':
