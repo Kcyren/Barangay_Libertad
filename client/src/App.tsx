@@ -80,6 +80,8 @@ const AnnouncementsPage = lazy(() => import('./pages/AboutPages').then((m) => ({
 const AboutPage = lazy(() => import('./pages/AboutPages').then((m) => ({ default: m.AboutPage })));
 const AccountPage = lazy(() => import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })));
 const FundsPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsPage })));
+const ResidentIdPage = lazy(() => import('./pages/residentId/ResidentIdPage').then((m) => ({ default: m.ResidentIdPage })));
+const ResidentIdAdminPage = lazy(() => import('./pages/residentId/ResidentIdAdminPage').then((m) => ({ default: m.ResidentIdAdminPage })));
 const FundsAdminPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsAdminPage })));
 const StatsPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage })));
 
@@ -109,6 +111,7 @@ export function App() {
             <Route path="checkin" element={<RequireAuth><CheckinPage /></RequireAuth>} />
             <Route path="calamity/:id" element={<RequireAuth><CalamityBoardPage /></RequireAuth>} />
             <Route path="services" element={<ServicesPage />} />
+            <Route path="services/resident-id" element={<ResidentIdPage />} />
             <Route path="services/request" element={<RequireAuth><RequestFormPage /></RequireAuth>} />
             <Route path="services/request/:slug" element={<RequireAuth><RequestFormPage /></RequireAuth>} />
             <Route path="requests" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
@@ -177,6 +180,7 @@ export function App() {
             <Route path="admin/pickup-slots" element={<RequireAuth><RequireRole roles={['barangay_admin']}><PickupSlotsPage /></RequireRole></RequireAuth>} />
             <Route path="admin/purok-leaders" element={<RequireAuth><RequireRole roles={['barangay_admin']}><PurokLeadersPage /></RequireRole></RequireAuth>} />
             <Route path="admin/reverify" element={<RequireAuth><RequireRole roles={['barangay_admin']}><ReverifyPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/resident-ids" element={<RequireAuth><RequireRole roles={['barangay_admin']}><ResidentIdAdminPage /></RequireRole></RequireAuth>} />
             <Route path="admin/funds" element={<RequireAuth><RequireRole roles={['barangay_admin']}><FundsAdminPage /></RequireRole></RequireAuth>} />
             <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
             <Route path="admin/settings" element={<RequireAuth><RequireRole roles={['super_admin']}><BarangaySettingsPage /></RequireRole></RequireAuth>} />

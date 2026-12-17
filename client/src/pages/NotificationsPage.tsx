@@ -9,6 +9,7 @@ function linkFor(n: NotificationItem): string | null {
   if (!n.reference_id) return null;
   if (n.type === 'mention') return `/chats/${n.reference_id}`;
   if (n.type === 'emergency') return `/posts/${n.reference_id}`;
+  if (n.type === 'resident_id') return '/services/resident-id';
   return null;
 }
 

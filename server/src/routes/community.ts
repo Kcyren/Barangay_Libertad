@@ -595,7 +595,7 @@ communityRouter.post('/manage/resident-reports/:id/project', projects, ...auth, 
   const { id } = parse(idParam, req.params);
   const { project_id } = parse(z.object({ project_id: z.uuid().nullable() }), req.body);
   const r = check(await db.from('resident_reports').select('assigned_office_id, category').eq('id', id).maybeSingle()) as { assigned_office_id: string; category: string } | null;
-  if (!r || r.category === 'blotter' || !canManageOffice(req, r.assigned_office_id)) throw notFound();
+  if (!r || ['blotter', 'mediation'].includes(r.category) || !canManageOffice(req, r.assigned_office_id)) throw notFound();
   check(await db.from('resident_reports').update({ project_id }).eq('id', id));
   await audit(req, 'resident_report.linked_project', { type: 'resident_report', id }, { project_id });
   res.json({ ok: true });

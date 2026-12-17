@@ -1,0 +1,562 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { useAuth } from '../../context/AuthContext';
+import { api, errorMessage } from '../../lib/api';
+import { useLang } from '../../lib/i18n';
+import { formatDate } from '../../lib/age';
+import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { SignaturePad } from '../../components/SignaturePad';
+import { SAMPLE_CARD, type CardSettings } from '../../components/ResidentIdCard';
+import { checkIdPhoto, type PhotoCheck } from '../../lib/idPhoto';
+import { scanId, type IdKind, type ScannedFields } from '../../lib/idScan';
+import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, samplePhotoDataUrl, type IdApplication } from './shared';
+
+type Form = {
+  last_name: string;
+  first_name: string;
+  middle_name: string;
+  suffix: string;
+  birthdate: string;
+  sex: string;
+  civil_status: string;
+  address: string;
+  purok_id: string;
+  tel_no: string;
+  tin: string;
+  weight: string;
+  height: string;
+  blood_type: string;
+  emergency_name: string;
+  emergency_address: string;
+  emergency_tel: string;
+  emergency_relationship: string;
+};
+
+const EMPTY: Form = {
+  last_name: '', first_name: '', middle_name: '', suffix: '', birthdate: '', sex: '', civil_status: '', address: '', purok_id: '',
+  tel_no: '', tin: '', weight: '', height: '', blood_type: '', emergency_name: '', emergency_address: '', emergency_tel: '', emergency_relationship: '',
+};
+
+const OPEN = ['pending', 'needs_changes', 'for_printing', 'printed'];
+
+export function ResidentIdPage() {
+  const { session, me, bootstrap } = useAuth();
+  const { t } = useLang();
+  const [apps, setApps] = useState<IdApplication[] | null>(null);
+  const [settings, setSettings] = useState<CardSettings | null>(null);
+  const [error, setError] = useState('');
+  const [applying, setApplying] = useState(false);
+  const verified = me?.profile?.status === 'verified';
+
+  const load = () => {
+    setError('');
+    api<CardSettings>('/resident-ids/card-settings').then(setSettings).catch((e) => setError(errorMessage(e)));
+    if (session && me?.profile) api<{ applications: IdApplication[] }>('/resident-ids/mine').then((r) => setApps(r.applications)).catch((e) => setError(errorMessage(e)));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, [session, me?.profile?.id]);
+
+  const current = apps?.find((a) => OPEN.includes(a.status)) ?? null;
+  const last = apps?.[0] ?? null;
+  const fallbackSettings: CardSettings = settings ?? {
+    barangay_name: bootstrap?.settings.barangay_name ?? 'Barangay Libertad',
+    municipality: bootstrap?.settings.municipality ?? null,
+    province: bootstrap?.settings.province ?? null,
+    punong_barangay_name: bootstrap?.settings.punong_barangay_name ?? null,
+  };
+
+  const header = (
+    <PageHeader
+      title={t('Barangay Resident ID', 'Barangay Resident ID')}
+      subtitle={t('Apply online. The barangay prints your ID and you claim it at the hall.', 'Mag-apply online. Ipi-print ng barangay ang iyong ID at kukunin mo sa hall.')}
+    />
+  );
+
+  if (!session || !verified) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <Steps />
+        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <div className="card space-y-3">
+            <h2 className="text-lg font-bold">{t('Who can apply', 'Sino ang puwedeng mag-apply')}</h2>
+            <p className="text-sm text-muted">{t('Verified residents of the barangay. Prepare a front-facing photo on a plain white background. Your National ID or Voter\'s ID can fill in the form for you.', 'Mga verified na residente ng barangay. Maghanda ng litratong nakaharap at puti ang background. Ang iyong National ID o Voter\'s ID ay puwedeng gamitin para awtomatikong mapunan ang form.')}</p>
+            {!session ? (
+              <div className="flex flex-wrap gap-2">
+                <Link to="/login" className="btn-primary">{t('Sign in to apply', 'Mag-sign in para mag-apply')}</Link>
+                <Link to="/signup" className="btn-secondary">{t('Create an account', 'Gumawa ng account')}</Link>
+              </div>
+            ) : (
+              <Alert tone="warn">{t('The Resident ID opens once your account is verified.', 'Bubukas ang Resident ID kapag na-verify na ang iyong account.')}</Alert>
+            )}
+          </div>
+          <div className="card">
+            <p className="eyebrow mb-3">{t('Sample', 'Halimbawa')}</p>
+            <CardPreview data={SAMPLE_CARD} settings={fallbackSettings} images={{ photo: samplePhotoDataUrl() }} sample />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!apps || !settings) return <>{header}{error ? <Alert tone="danger">{error}</Alert> : <Spinner />}</>;
+
+  if (current && current.status !== 'needs_changes') {
+    return (
+      <div className="space-y-6">
+        {header}
+        <StatusView app={current} settings={settings} onChange={load} />
+      </div>
+    );
+  }
+
+  if (current?.status === 'needs_changes') {
+    return (
+      <div className="space-y-6">
+        {header}
+        <Alert tone="warn" title={t('Please update your application', 'Pakiayos ang iyong application')}>
+          <p>{current.change_note}</p>
+          <p className="mt-1">{t('Only these can be changed:', 'Ito lang ang puwedeng baguhin:')} <b>{current.change_fields.map((k) => { const g = CHANGE_GROUPS.find((x) => x.key === k); return g ? t(g.en, g.fil) : k; }).join(', ')}</b></p>
+        </Alert>
+        <ApplicationForm settings={settings} existing={current} onDone={load} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {header}
+      {last?.status === 'rejected' && !applying && (
+        <Alert tone="danger" title={t('Your last application was declined', 'Hindi inaprubahan ang huling application')}>
+          {last.reject_reason}
+        </Alert>
+      )}
+      {last?.status === 'released' && !applying ? (
+        <>
+          <StatusView app={last} settings={settings} onChange={load} />
+          <button className="btn-secondary" onClick={() => setApplying(true)}>{t('Apply for a replacement', 'Mag-apply ng kapalit')}</button>
+        </>
+      ) : (
+        <>
+          <Steps />
+          <ApplicationForm settings={settings} onDone={load} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Steps() {
+  const { t } = useLang();
+  const steps = [
+    [t('Fill in the form', 'Punan ang form'), t('Or let your National ID / Voter\'s ID fill it in.', 'O hayaang punan ito ng iyong National ID / Voter\'s ID.')],
+    [t('Add your photo', 'Ilagay ang litrato'), t('Front-facing, plain white background.', 'Nakaharap, puting background.')],
+    [t('Barangay review', 'Pagsusuri ng barangay'), t('Approved, or asked to fix a specific item.', 'Aaprubahan, o ipapaayos ang isang bahagi.')],
+    [t('Claim at the hall', 'Kunin sa hall'), t('Bring a valid ID; your thumbmark is taken.', 'Magdala ng valid ID; kukunan ng thumbmark.')],
+  ];
+  return (
+    <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {steps.map(([h, p], i) => (
+        <li key={h} className="card flex gap-3 py-4">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand text-sm font-extrabold text-on-brand">{i + 1}</span>
+          <div>
+            <p className="font-bold">{h}</p>
+            <p className="text-xs text-muted">{p}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function StatusView({ app, settings, onChange }: { app: IdApplication; settings: CardSettings; onChange: () => void }) {
+  const { t } = useLang();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const order = ['pending', 'for_printing', 'printed', 'released'];
+  const at = order.indexOf(app.status);
+  const labels = [t('Submitted', 'Naipasa'), t('Approved', 'Aprubado'), t('Printed · ready to claim', 'Na-print · puwede nang kunin'), t('Released', 'Naibigay')];
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="card space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{t('Your application', 'Ang iyong application')}</h2>
+          <IdStatus status={app.status} />
+        </div>
+        <ol className="grid grid-cols-4 gap-2" aria-label={t('Progress', 'Progreso')}>
+          {labels.map((l, i) => (
+            <li key={l} className="text-center">
+              <div className={`mx-auto mb-1.5 h-2 rounded-full ${i <= at ? 'bg-brand' : 'bg-line'}`} />
+              <span className={`text-[0.7rem] font-semibold ${i <= at ? 'text-ink' : 'text-muted'}`}>{l}</span>
+            </li>
+          ))}
+        </ol>
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+          <div><dt className="text-muted">{t('Submitted', 'Naipasa')}</dt><dd className="font-semibold">{formatDate(app.created_at)}</dd></div>
+          {app.id_number && <div><dt className="text-muted">{t('ID number', 'Numero ng ID')}</dt><dd className="font-semibold">{app.id_number}</dd></div>}
+          {app.issued_at && <div><dt className="text-muted">{t('Date issued', 'Petsa ng pagbigay')}</dt><dd className="font-semibold">{formatDate(app.issued_at)}</dd></div>}
+          {app.released_at && <div><dt className="text-muted">{t('Released', 'Naibigay')}</dt><dd className="font-semibold">{formatDate(app.released_at)}</dd></div>}
+        </dl>
+        {app.status === 'pending' && <Alert>{t('The barangay is checking your details. You will get a notification.', 'Sinusuri ng barangay ang iyong detalye. Makakatanggap ka ng notification.')}</Alert>}
+        {app.status === 'for_printing' && <Alert>{t('Approved. Your ID is in the printing list. We will tell you when it is ready.', 'Aprubado. Nasa listahan na ng ipi-print ang iyong ID. Sasabihan ka kapag handa na.')}</Alert>}
+        {app.status === 'printed' && <Alert tone="ok" title={t('Ready to claim', 'Puwede nang kunin')}>{t('Claim it at the barangay hall. Bring a valid ID. Your right thumbmark is taken when you claim it.', 'Kunin sa barangay hall. Magdala ng valid ID. Kukunan ang iyong kanang thumbmark sa pagkuha.')}</Alert>}
+        {error && <Alert tone="danger">{error}</Alert>}
+        {app.status === 'pending' && (
+          <button
+            className="btn-secondary"
+            disabled={busy}
+            onClick={async () => {
+              if (!confirm(t('Cancel this application?', 'Kanselahin ang application?'))) return;
+              setBusy(true);
+              try {
+                await api(`/resident-ids/${app.id}/cancel`, { method: 'POST' });
+                onChange();
+              } catch (e) {
+                setError(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t('Cancel application', 'Kanselahin')}
+          </button>
+        )}
+      </div>
+      <div className="card">
+        <p className="eyebrow mb-3">{app.id_number ? t('Your ID', 'Ang iyong ID') : t('Preview', 'Silip')}</p>
+        <CardPreview
+          data={app}
+          settings={settings}
+          images={{ photo: app.photo_url, signature: app.signature_url }}
+          sample={!app.id_number}
+          allowDownload={!!app.id_number}
+          fileBase={`resident-id-${app.id_number ?? 'preview'}`}
+        />
+        {!app.id_number && <p className="mt-3 text-center text-xs text-muted">{t('The ID number is given when approved.', 'Ibibigay ang numero ng ID kapag naaprubahan.')}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ the form
+
+function ApplicationForm({ settings, existing, onDone }: { settings: CardSettings; existing?: IdApplication; onDone: () => void }) {
+  const { me, bootstrap } = useAuth();
+  const { t } = useLang();
+  const p = me?.profile as (NonNullable<typeof me>['profile'] & { last_name?: string | null; first_name?: string | null; middle_name?: string | null; suffix?: string | null; civil_status?: string | null }) | undefined;
+
+  const editable = useMemo(() => {
+    if (!existing) return null; // everything
+    return new Set(existing.change_fields.flatMap((k) => CHANGE_GROUPS.find((g) => g.key === k)?.fields ?? []));
+  }, [existing]);
+  const canEdit = (f: keyof Form) => !editable || editable.has(f);
+  const photoOpen = !existing || existing.change_fields.includes('photo');
+  const sigOpen = !existing || existing.change_fields.includes('signature');
+
+  const [form, setForm] = useState<Form>(() => {
+    if (existing) {
+      const f = { ...EMPTY };
+      for (const k of Object.keys(EMPTY) as (keyof Form)[]) f[k] = String((existing as unknown as Record<string, unknown>)[k] ?? '');
+      return f;
+    }
+    return {
+      ...EMPTY,
+      last_name: p?.last_name ?? '',
+      first_name: p?.first_name ?? '',
+      middle_name: p?.middle_name ?? '',
+      suffix: p?.suffix ?? '',
+      birthdate: p?.birthdate ?? '',
+      sex: p?.sex ?? '',
+      civil_status: p?.civil_status ?? '',
+      address: p?.address ?? '',
+      purok_id: p?.purok_id ?? '',
+      tel_no: p?.phone ?? '',
+    };
+  });
+  const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  const [filledFrom, setFilledFrom] = useState<'manual' | IdKind>('manual');
+  const [photo, setPhoto] = useState<PhotoCheck | null>(null);
+  const [photoError, setPhotoError] = useState('');
+  const [facing, setFacing] = useState(false);
+  const [sig, setSig] = useState<{ blob: Blob; url: string } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const purokName = bootstrap?.puroks.find((x) => x.id === form.purok_id)?.name ?? null;
+  const preview = { ...form, purok_name: purokName, id_number: existing?.id_number ?? null };
+
+  const choosePhoto = async (file: File | undefined) => {
+    setPhotoError('');
+    if (!file) return;
+    try {
+      setPhoto(await checkIdPhoto(file, t));
+    } catch (e) {
+      setPhoto(null);
+      setPhotoError(errorMessage(e));
+    }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (photoOpen && !photo) return setError(t('Please add your ID photo.', 'Pakilagay ang iyong ID photo.'));
+    if (photo && !photo.ok) return setError(t('Please fix the photo first.', 'Pakiayos muna ang litrato.'));
+    if (photoOpen && !facing) return setError(t('Please confirm your photo follows the guide.', 'Pakikumpirma na sumusunod ang litrato sa gabay.'));
+    if (existing && sigOpen && !sig) return setError(t('Please sign again.', 'Pakipirma muli.'));
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(form)) if (canEdit(k as keyof Form)) fd.set(k, v);
+      if (!existing) fd.set('filled_from', filledFrom);
+      if (photo && photoOpen) fd.set('photo', photo.blob, 'photo.jpg');
+      if (sig && sigOpen) fd.set('signature', sig.blob, 'signature.png');
+      await api(existing ? `/resident-ids/${existing.id}/resubmit` : '/resident-ids', { method: 'POST', form: fd });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const input = (k: keyof Form, label: string, opts: { required?: boolean; type?: string; placeholder?: string; hint?: string; inputMode?: 'tel' | 'numeric' | 'text' } = {}) => (
+    <div>
+      <label htmlFor={`rid-${k}`} className="field-label">
+        {label} {!opts.required && <span className="font-normal text-muted">({t('optional', 'opsyonal')})</span>}
+      </label>
+      <input
+        id={`rid-${k}`}
+        className="field-input disabled:bg-canvas disabled:text-muted"
+        type={opts.type ?? 'text'}
+        required={opts.required && canEdit(k)}
+        disabled={!canEdit(k)}
+        value={form[k]}
+        placeholder={opts.placeholder}
+        inputMode={opts.inputMode}
+        onChange={(e) => set(k, e.target.value)}
+      />
+      {opts.hint && <p className="mt-1 text-xs text-muted">{opts.hint}</p>}
+    </div>
+  );
+
+  const section = (n: number, title: string, sub: string | null, children: React.ReactNode, locked = false) => (
+    <section className={`card ${locked ? 'opacity-70' : ''}`}>
+      <div className="mb-4 flex items-start gap-3">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-extrabold text-brand">{n}</span>
+        <div>
+          <h2 className="font-bold">{title}</h2>
+          {sub && <p className="text-xs text-muted">{sub}</p>}
+        </div>
+        {locked && <span className="ml-auto rounded-full bg-canvas px-2 py-0.5 text-[0.68rem] font-semibold text-muted">🔒 {t('No changes needed', 'Walang babaguhin')}</span>}
+      </div>
+      {children}
+    </section>
+  );
+  const groupLocked = (fields: (keyof Form)[]) => !!editable && !fields.some((f) => editable.has(f));
+
+  return (
+    <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="space-y-5">
+        {!existing && <ScanCard onFill={(f, kind) => { setForm((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) })); setFilledFrom(kind); }} />}
+
+        {section(existing ? 1 : 2, t('Your details', 'Iyong detalye'), t('As written on your valid ID.', 'Ayon sa nakasulat sa iyong valid ID.'), (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {input('last_name', t('Last name', 'Apelyido'), { required: true })}
+            {input('first_name', t('First name', 'Pangalan'), { required: true })}
+            {input('middle_name', t('Middle name', 'Gitnang pangalan'))}
+            <div>
+              <label htmlFor="rid-suffix" className="field-label">{t('Suffix', 'Suffix')} <span className="font-normal text-muted">({t('if any', 'kung mayroon')})</span></label>
+              <select id="rid-suffix" className="field-input" disabled={!canEdit('suffix')} value={form.suffix} onChange={(e) => set('suffix', e.target.value)}>
+                <option value="">{t('None', 'Wala')}</option>
+                {['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'].map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </div>
+            {input('birthdate', t('Date of birth', 'Petsa ng kapanganakan'), { required: true, type: 'date' })}
+            <div>
+              <label htmlFor="rid-sex" className="field-label">{t('Sex', 'Kasarian')}</label>
+              <select id="rid-sex" className="field-input" disabled={!canEdit('sex')} value={form.sex} onChange={(e) => set('sex', e.target.value)}>
+                <option value="">—</option>
+                <option value="male">{t('Male', 'Lalaki')}</option>
+                <option value="female">{t('Female', 'Babae')}</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="rid-cs" className="field-label">{t('Civil status', 'Civil status')}</label>
+              <select id="rid-cs" className="field-input" disabled={!canEdit('civil_status')} value={form.civil_status} onChange={(e) => set('civil_status', e.target.value)}>
+                <option value="">—</option>
+                {[['single', 'Single'], ['married', 'Married'], ['widowed', 'Widowed'], ['separated', 'Separated'], ['annulled', 'Annulled'], ['live_in', 'Live-in']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="rid-purok" className="field-label">Purok</label>
+              <select id="rid-purok" className="field-input" disabled={!canEdit('purok_id')} value={form.purok_id} onChange={(e) => set('purok_id', e.target.value)}>
+                <option value="">—</option>
+                {bootstrap?.puroks.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </div>
+            <div className="sm:col-span-2">{input('address', t('Address', 'Tirahan'), { required: true, placeholder: t('House no., street, Barangay Libertad, Bulan, Sorsogon', 'Numero ng bahay, kalye, Barangay Libertad, Bulan, Sorsogon') })}</div>
+            {input('tel_no', t('Phone number', 'Numero ng telepono'), { inputMode: 'tel', placeholder: '09XX XXX XXXX' })}
+          </div>
+        ), groupLocked(['last_name', 'first_name', 'middle_name', 'suffix', 'birthdate', 'sex', 'civil_status', 'purok_id', 'address', 'tel_no']))}
+
+        {section(existing ? 2 : 3, t('Back of the ID', 'Likod ng ID'), t('Helpful in emergencies. Leave blank what you do not know.', 'Makakatulong sa emergency. Iwanang blangko ang hindi alam.'), (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {input('tin', 'TIN', { placeholder: '000-000-000-000', inputMode: 'numeric' })}
+            <div>
+              <label htmlFor="rid-blood" className="field-label">{t('Blood type', 'Blood type')} <span className="font-normal text-muted">({t('optional', 'opsyonal')})</span></label>
+              <select id="rid-blood" className="field-input" disabled={!canEdit('blood_type')} value={form.blood_type} onChange={(e) => set('blood_type', e.target.value)}>
+                <option value="">{t('I don\'t know', 'Hindi ko alam')}</option>
+                {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </div>
+            {input('weight', t('Weight', 'Timbang'), { placeholder: t('e.g. 60 kg', 'hal. 60 kg') })}
+            {input('height', t('Height', 'Taas'), { placeholder: t('e.g. 5\'4" or 163 cm', 'hal. 5\'4" o 163 cm') })}
+          </div>
+        ), groupLocked(['tin', 'blood_type', 'weight', 'height']))}
+
+        {section(existing ? 3 : 4, t('In case of emergency, notify', 'Sa oras ng emergency, tawagan si'), null, (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {input('emergency_name', t('Full name', 'Buong pangalan'), { required: true })}
+            {input('emergency_relationship', t('Relationship', 'Kaugnayan'), { required: true, placeholder: t('e.g. Mother, Spouse', 'hal. Nanay, Asawa') })}
+            <div className="sm:col-span-2">{input('emergency_address', t('Address', 'Tirahan'), { required: true })}</div>
+            {input('emergency_tel', t('Phone number', 'Numero ng telepono'), { required: true, inputMode: 'tel', placeholder: '09XX XXX XXXX' })}
+          </div>
+        ), groupLocked(['emergency_name', 'emergency_relationship', 'emergency_address', 'emergency_tel']))}
+
+        {section(existing ? 4 : 5, t('Your ID photo', 'Iyong ID photo'), t('Front-facing, plain white background, no cap or sunglasses, good light.', 'Nakaharap, puting-puti ang background, walang sombrero o shades, maliwanag.'), (
+          <div className="space-y-4">
+            <PhotoGuide />
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="grid h-[150px] w-[140px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-dashed border-[#c9d4da] bg-white">
+                {photo ? <img src={photo.url} alt={t('Your photo', 'Iyong litrato')} className="h-full w-full object-cover" /> : existing?.photo_url ? <img src={existing.photo_url} alt="" className="h-full w-full object-cover opacity-60" /> : <span className="px-2 text-center text-xs text-muted">{t('No photo yet', 'Wala pang litrato')}</span>}
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <label className={`btn-primary inline-flex cursor-pointer ${!photoOpen ? 'pointer-events-none opacity-50' : ''}`}>
+                  {photo ? t('Change photo', 'Palitan ang litrato') : t('Take or choose a photo', 'Kumuha o pumili ng litrato')}
+                  <input type="file" accept="image/*" capture="user" className="sr-only" disabled={!photoOpen} onChange={(e) => choosePhoto(e.target.files?.[0])} />
+                </label>
+                {photoError && <p className="text-sm text-danger">{photoError}</p>}
+                {photo?.problems.map((m) => <p key={m} className="text-sm font-semibold text-danger">✕ {m}</p>)}
+                {photo?.warnings.map((m) => <p key={m} className="text-sm text-warn">! {m}</p>)}
+                {photo?.ok && photo.warnings.length === 0 && <p className="text-sm font-semibold text-ok">✓ {t('White background and clear photo. Looks good.', 'Puti ang background at malinaw. Ayos.')}</p>}
+              </div>
+            </div>
+            {photoOpen && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={facing} onChange={(e) => setFacing(e.target.checked)} />
+                <span>{t('My photo is recent, I face the camera, and I have no cap, sunglasses or filter.', 'Bago ang litrato, nakaharap ako sa camera, at walang sombrero, shades o filter.')}</span>
+              </label>
+            )}
+          </div>
+        ), !photoOpen)}
+
+        {section(existing ? 5 : 6, t('Your signature', 'Iyong pirma'), existing ? null : t('Optional. If you skip it, you sign the card at the hall.', 'Opsyonal. Kung lalaktawan, pipirma ka sa hall.'), (
+          <SignaturePad disabled={!sigOpen} onChange={(b, url) => setSig(b && url ? { blob: b, url } : null)} />
+        ), !sigOpen)}
+
+        {error && <Alert tone="danger">{error}</Alert>}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn-primary min-w-48" disabled={busy}>{busy ? t('Sending…', 'Ipinapadala…') : existing ? t('Send the changes', 'Ipadala ang pagbabago') : t('Submit application', 'Ipasa ang application')}</button>
+          <p className="text-xs text-muted">{t('Your details are used only for your barangay ID (RA 10173).', 'Gagamitin lang ang iyong detalye para sa barangay ID (RA 10173).')}</p>
+        </div>
+      </div>
+
+      <aside className="lg:sticky lg:top-24 lg:self-start">
+        <div className="card">
+          <p className="eyebrow mb-1">{t('Live preview', 'Silip')}</p>
+          <p className="mb-3 text-xs text-muted">{t('This is how your ID will look. The ID number is added when approved.', 'Ganito ang itsura ng iyong ID. Idadagdag ang numero kapag naaprubahan.')}</p>
+          <CardPreview data={preview} settings={settings} images={{ photo: photo?.url ?? existing?.photo_url ?? null, signature: sig?.url ?? existing?.signature_url ?? null }} sample />
+        </div>
+      </aside>
+    </form>
+  );
+}
+
+function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void }) {
+  const { t } = useLang();
+  const [kind, setKind] = useState<IdKind>('national_id');
+  const [front, setFront] = useState<File | null>(null);
+  const [back, setBack] = useState<File | null>(null);
+  const [step, setStep] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<string[] | null>(null);
+  const [error, setError] = useState('');
+
+  const LABELS: Record<string, string> = {
+    last_name: t('Last name', 'Apelyido'), first_name: t('First name', 'Pangalan'), middle_name: t('Middle name', 'Gitnang pangalan'), suffix: 'Suffix',
+    birthdate: t('Date of birth', 'Kapanganakan'), sex: t('Sex', 'Kasarian'), civil_status: 'Civil status', address: t('Address', 'Tirahan'),
+  };
+
+  const run = async () => {
+    setError('');
+    setFound(null);
+    const files = [front, back].filter((f): f is File => !!f);
+    if (!files.length) return setError(t('Add a picture of your ID first.', 'Maglagay muna ng litrato ng iyong ID.'));
+    setBusy(true);
+    try {
+      const res = await scanId(files, (msg, pct) => setStep(pct !== undefined ? `${t(msg, msg)} ${pct}%` : t(msg, msg)));
+      const keys = Object.keys(res.fields).filter((k) => res.fields[k as keyof ScannedFields]);
+      if (!keys.length) {
+        setError(t('We could not read the details. Try a brighter, straight picture, or type them in.', 'Hindi mabasa ang detalye. Subukan ang mas maliwanag at tuwid na litrato, o i-type na lang.'));
+      } else {
+        onFill(res.fields, kind);
+        setFound(keys.map((k) => LABELS[k] ?? k));
+      }
+    } catch (e) {
+      setError(t('The reader could not start. Check your internet and try again, or type your details.', 'Hindi nagsimula ang reader. Tingnan ang internet at subukan muli, o i-type ang detalye.') + ` (${errorMessage(e)})`);
+    } finally {
+      setBusy(false);
+      setStep('');
+    }
+  };
+
+  const pick = (label: string, file: File | null, setter: (f: File | null) => void) => (
+    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#c3cfd6] bg-white px-3 py-3 transition hover:border-brand hover:bg-brand-soft">
+      <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-md bg-canvas text-[0.65rem] font-bold text-muted">
+        {file ? <img src={URL.createObjectURL(file)} alt="" className="h-full w-full object-cover" /> : 'ID'}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-bold">{label}</span>
+        <span className="block truncate text-xs text-muted">{file ? file.name : t('Tap to take or choose a picture', 'I-tap para kumuha o pumili')}</span>
+      </span>
+      <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => setter(e.target.files?.[0] ?? null)} />
+    </label>
+  );
+
+  return (
+    <section className="card border-l-4 border-l-[#b99a64]">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-extrabold text-brand">1</span>
+        <div>
+          <h2 className="font-bold">{t('Fill it in faster with your ID', 'Punan nang mabilis gamit ang iyong ID')}</h2>
+          <p className="text-xs text-muted">{t('Take a picture of the front and back. Your ID pictures stay on your phone: they are read here and not uploaded.', 'Kunan ng litrato ang harap at likod. Mananatili sa iyong phone ang litrato ng ID: dito lang binabasa at hindi ina-upload.')}</p>
+        </div>
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2" role="radiogroup" aria-label={t('Type of ID', 'Uri ng ID')}>
+        {([['national_id', t('National ID (PhilSys)', 'National ID (PhilSys)')], ['voters_id', t('Voter\'s ID', 'Voter\'s ID')], ['other_id', t('Other ID', 'Ibang ID')]] as const).map(([k, l]) => (
+          <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`min-h-9 rounded-full border px-3 text-xs font-bold transition ${kind === k ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3c5463] hover:bg-brand-soft'}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {pick(t('Front of ID', 'Harap ng ID'), front, setFront)}
+        {pick(kind === 'national_id' ? t('Back of ID (with QR code)', 'Likod ng ID (may QR code)') : t('Back of ID', 'Likod ng ID'), back, setBack)}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-secondary" onClick={run} disabled={busy}>{busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}</button>
+        {step && <span className="text-xs text-muted" aria-live="polite">{step}</span>}
+      </div>
+      {found && (
+        <div className="mt-3">
+          <Alert tone="ok" title={t('Filled in from your ID', 'Napunan mula sa iyong ID')}>
+            {found.join(', ')}. {t('Please check each one. The reader can mistake letters.', 'Pakisuri ang bawat isa. Puwedeng magkamali ang reader sa mga letra.')}
+          </Alert>
+        </div>
+      )}
+      {error && <div className="mt-3"><Alert tone="warn">{error}</Alert></div>}
+    </section>
+  );
+}

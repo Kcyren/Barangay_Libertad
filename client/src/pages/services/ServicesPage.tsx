@@ -11,6 +11,7 @@ export function ServicesPage() {
   const hotlines = bootstrap?.settings.hotlines ?? [];
   const tiles = [
     { to: '/services/request', title: t('Request a document', 'Humiling ng dokumento'), text: t('Barangay clearance, certificates, permits and other services.', 'Barangay clearance, sertipiko, permit at iba pa.') },
+    { to: '/services/resident-id', title: t('Barangay Resident ID', 'Barangay Resident ID'), text: t('Apply online with your photo. Your National ID or Voter\'s ID can fill in the form.', 'Mag-apply online gamit ang litrato. Puwedeng punan ng National ID o Voter\'s ID ang form.') },
     { to: '/requests', title: t('My requests', 'Aking mga hiling'), text: t('Track status, see what to bring, and show your claim stub.', 'Tingnan ang status, ano ang dadalhin, at ang claim stub.') },
     { to: '/reports/new', title: t('Report a problem', 'Mag-report ng problema'), text: t('Broken streetlight, garbage, noise, peace and order, blotter, suggestions.', 'Sirang ilaw, basura, ingay, kapayapaan, blotter, mungkahi.') },
     { to: '/reports', title: t('My reports', 'Aking mga report'), text: t('Follow what the barangay did about your reports.', 'Alamin ang ginawa ng barangay sa iyong report.') },

@@ -56,6 +56,7 @@ export function DashboardPage() {
     me?.roles.includes('vawc_desk') && { to: '/admin/protection', label: 'Confidential desk' },
     manages && { to: '/admin/stats', label: 'Monthly summary' },
     hasRole('barangay_admin') && { to: '/admin/request-types', label: 'Request types and fees' },
+    hasRole('barangay_admin') && { to: '/admin/resident-ids', label: 'Resident IDs' },
     hasRole('barangay_admin') && { to: '/admin/funds', label: 'Payments and funds' },
     hasRole('barangay_admin') && { to: '/admin/exports', label: 'Backups' },
     manages && { to: '/admin/community', label: 'Community tools' },

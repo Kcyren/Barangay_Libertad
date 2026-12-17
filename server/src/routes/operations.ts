@@ -69,7 +69,7 @@ async function buildStats(req: Request, month: string) {
     : [];
 
   let reportQuery = db.from('resident_reports').select('category, status, created_at, resolved_at, assigned_office_id').gte('created_at', from).lt('created_at', to);
-  if (!all) reportQuery = reportQuery.in('assigned_office_id', offices.length ? offices : ['00000000-0000-0000-0000-000000000000']).neq('category', 'blotter');
+  if (!all) reportQuery = reportQuery.in('assigned_office_id', offices.length ? offices : ['00000000-0000-0000-0000-000000000000']).not('category', 'in', '(blotter,mediation)');
   const reports = check(await reportQuery) as { category: string; status: string; created_at: string; resolved_at: string | null }[];
 
   let programQuery = db.from('programs').select('id, title, office_id');

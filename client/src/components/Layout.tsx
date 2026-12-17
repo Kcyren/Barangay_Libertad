@@ -210,7 +210,7 @@ export function Layout() {
         <Sidebar onNavigate={() => setOpen(false)} />
       </aside>
 
-      <div className="md:ml-[210px] lg:ml-[244px]">
+      <div className="md:ml-[210px] lg:ml-[244px] print:ml-0">
         <div className="bg-[#0b1d2e] text-[0.7rem] text-[#b9c7cf] print:hidden">
           <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-1.5 md:px-6 lg:px-9">
             <svg aria-hidden viewBox="0 0 18 12" className="h-3 w-[18px] shrink-0 rounded-[2px] ring-1 ring-white/20"><rect width="18" height="6" fill="#0038a8" /><rect y="6" width="18" height="6" fill="#ce1126" /><path d="M0 0 10.4 6 0 12z" fill="#fff" /><circle cx="3.6" cy="6" r="1.3" fill="#fcd116" /></svg>

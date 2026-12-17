@@ -42,7 +42,7 @@ adminRouter.get('/admin/dashboard', requireRole(...ADMIN_ROLES, 'vawc_desk'), as
     const mine = types.filter((t) => (t.privacy_level === 'private' ? hasRole(req, 'barangay_admin') : offices.includes(t.handled_by_office_id))).map((t) => t.id);
     if (mine.length) result.pending_requests = await count(db.from('document_requests').select('id', head).in('request_type_id', mine).in('status', ['submitted', 'under_review']));
     let rr = db.from('resident_reports').select('id', head).in('assigned_office_id', offices).in('status', ['submitted', 'received', 'assigned', 'in_progress']);
-    if (!hasRole(req, 'barangay_admin')) rr = rr.neq('category', 'blotter');
+    if (!hasRole(req, 'barangay_admin')) rr = rr.not('category', 'in', '(blotter,mediation)');
     result.open_resident_reports = await count(rr);
     result.open_messages = await count(db.from('contact_threads').select('id', head).in('office_id', offices).eq('status', 'open'));
   }

@@ -8,15 +8,18 @@ import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { FeedbackBox } from '../community/ResidentExtras';
 import { AssistedBanner, Field, ServiceStatus, Timeline, useAssisted, type TimelineItem } from '../../components/services';
 
-export const REPORT_CATEGORIES: Record<string, { label: string; hint: string }> = {
-  repair: { label: 'Something broken (sira)', hint: 'Streetlight, road, drainage, water line' },
-  garbage: { label: 'Garbage', hint: 'Missed collection, illegal dumping' },
-  peace_order: { label: 'Peace and order', hint: 'Noise, fights, suspicious activity (goes to the Tanod)' },
-  blotter: { label: 'Blotter (incident record)', hint: 'Only the Barangay Secretary and Punong Barangay see it' },
-  health: { label: 'Health concern', hint: 'Goes to the Health Center' },
-  request: { label: 'Request', hint: 'Ask the barangay for help or an action' },
-  suggestion: { label: 'Suggestion', hint: 'Ideas for the barangay; can be anonymous' },
-  other: { label: 'Other', hint: '' },
+/** Report types, in the order residents see them. `hidden` ones still show on older reports. */
+export const REPORT_CATEGORIES: Record<string, { label: string; hint: string; office?: string; private?: boolean; icon?: string; hidden?: boolean }> = {
+  blotter: { icon: '📝', label: 'Blotter / incident', hint: 'Fights, threats, theft, harassment, noise, property damage.', office: 'Barangay office · private', private: true },
+  mediation: { icon: '⚖️', label: 'Katarungan pang Barangay', hint: 'Complaint for mediation: disputes between neighbors, unpaid debts, boundary and family disputes, settled by the Lupon.', office: 'Lupon Tagapamayapa · private', private: true },
+  repair: { icon: '🔧', label: 'Broken or damaged facilities', hint: 'Streetlights, roads, drainage, water lines, waiting sheds, the court.', office: 'Barangay office' },
+  garbage: { icon: '🌿', label: 'Sanitation and environment', hint: 'Uncollected garbage, illegal dumping, clogged canals, stray animals, illegal cutting of trees.', office: 'Barangay office' },
+  peace_order: { icon: '🛡️', label: 'Peace and order', hint: 'Suspicious persons, curfew and drinking violations, illegal gambling.', office: 'Barangay Tanod' },
+  health: { icon: '➕', label: 'Health concerns', hint: 'Dengue breeding sites, sick neighbors needing a BHW visit, sanitation hazards.', office: 'Health Center' },
+  disaster: { icon: '🌊', label: 'Disaster and emergency', hint: 'Flooding, landslide, fire, fallen trees and power lines, evacuation needs. Sent as urgent.', office: 'Barangay office (BDRRM)' },
+  suggestion: { icon: '💡', label: 'Suggestions and requests', hint: 'Project ideas, program requests, feedback on services. Suggestions can be anonymous.', office: 'Barangay office' },
+  request: { icon: '💡', label: 'Request', hint: 'Ask the barangay for help or an action', hidden: true },
+  other: { icon: '•', label: 'Other', hint: 'Anything not listed above.', office: 'Barangay office' },
 };
 
 export type ReportItem = {
@@ -76,7 +79,7 @@ export function ReportFormPage() {
     data.set('category', category);
     for (const [k, v] of Object.entries(form)) {
       if (k === 'occurred_at') data.set(k, v ? new Date(v).toISOString() : '');
-      else if (category === 'blotter' || !['complainant', 'respondent', 'narrative', 'witnesses'].includes(k)) data.set(k, v);
+      else if (category === 'blotter' || category === 'mediation' || !['complainant', 'respondent', 'narrative', 'witnesses'].includes(k)) data.set(k, v);
     }
     data.set('is_anonymous', String(category === 'suggestion' && anonymous));
     if (coords) {
@@ -99,15 +102,29 @@ export function ReportFormPage() {
       <div>
         {assisted && <AssistedBanner name={assisted.name} />}
         <PageHeader title="Report a problem" subtitle="For emergencies, call the hotline. Reports are read during office hours." />
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {Object.entries(REPORT_CATEGORIES).map(([key, c]) => (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {Object.entries(REPORT_CATEGORIES).filter(([, c]) => !c.hidden).map(([key, c]) => (
             <li key={key}>
-              <button className="card block h-full w-full text-left hover:bg-brand-soft" onClick={() => setCategory(key)}>
-                <p className="font-semibold">{c.label}</p>
-                {c.hint && <p className="mt-1 text-sm text-muted">{c.hint}</p>}
+              <button className="card flex h-full w-full gap-3 text-left hover:bg-brand-soft" onClick={() => setCategory(key)}>
+                <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-lg">{c.icon}</span>
+                <span className="min-w-0">
+                  <span className="block font-semibold">{c.label}</span>
+                  {c.hint && <span className="mt-1 block text-sm text-muted">{c.hint}</span>}
+                  {c.office && <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${c.private ? 'bg-[#f3ecdf] text-[#896a32]' : 'bg-canvas text-muted'}`}>{c.private ? '🔒 ' : ''}{c.office}</span>}
+                </span>
               </button>
             </li>
           ))}
+          <li>
+            <Link to="/help" className="card flex h-full gap-3 border-danger/40 text-left hover:bg-danger-soft">
+              <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-danger-soft text-lg">💜</span>
+              <span className="min-w-0">
+                <span className="block font-semibold text-danger">VAWC and child protection</span>
+                <span className="mt-1 block text-sm text-muted">Abuse or violence against women and children. Opens the confidential help page; only the VAW desk sees it.</span>
+                <span className="mt-2 inline-block rounded-full bg-danger-soft px-2 py-0.5 text-[0.7rem] font-semibold text-danger">🔒 VAW desk · confidential</span>
+              </span>
+            </Link>
+          </li>
         </ul>
       </div>
     );
@@ -117,6 +134,7 @@ export function ReportFormPage() {
     <form onSubmit={submit} className="space-y-5">
       {assisted && <AssistedBanner name={assisted.name} />}
       <PageHeader title={REPORT_CATEGORIES[category]!.label} subtitle={REPORT_CATEGORIES[category]!.hint} />
+      {category === 'disaster' && <Alert tone="danger" title="Life in danger? Call the hotline now.">{bootstrap?.settings.office_hotline ? `Barangay hotline: ${bootstrap.settings.office_hotline}. ` : ''}This report is sent as urgent, but a phone call is faster.</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="card grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -153,9 +171,10 @@ export function ReportFormPage() {
         </div>
       </div>
 
-      {category === 'blotter' && (
+      {(category === 'blotter' || category === 'mediation') && (
         <fieldset className="card grid gap-4 sm:grid-cols-2">
-          <legend className="px-1 font-semibold">Blotter details</legend>
+          <legend className="px-1 font-semibold">{category === 'mediation' ? 'Complaint details (Katarungan pang Barangay)' : 'Blotter details'}</legend>
+          {category === 'mediation' && <p className="sm:col-span-2 text-sm text-muted">The Lupon will call both sides to a mediation meeting. Only the Barangay office sees this complaint.</p>}
           <Field id="b-comp" label="Complainant (who is reporting)">
             <input id="b-comp" required maxLength={200} className="field-input" value={form.complainant} onChange={set('complainant')} />
           </Field>
@@ -390,7 +409,7 @@ function HandlePanel({ data, onDone }: { data: ReportDetail; onDone: () => void 
             {['received', 'assigned', 'in_progress', 'resolved', 'closed', 'rejected'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
           </select>
         </Field>
-        {r.category !== 'blotter' && (
+        {r.category !== 'blotter' && r.category !== 'mediation' && (
           <Field id="h-office" label="Office">
             <select id="h-office" className="field-input" value={office} onChange={(e) => { setOffice(e.target.value); setAssignee(''); }}>
               {data.offices?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}

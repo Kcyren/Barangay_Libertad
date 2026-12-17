@@ -16,13 +16,18 @@ residentReportsRouter.use(['/resident-reports', '/manage/resident-reports'], req
 const BUCKET = 'report-photos';
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 3 } });
 
-type Category = 'repair' | 'garbage' | 'peace_order' | 'blotter' | 'health' | 'request' | 'suggestion' | 'other';
+type Category = 'repair' | 'garbage' | 'peace_order' | 'blotter' | 'mediation' | 'health' | 'disaster' | 'request' | 'suggestion' | 'other';
+/** Blotters and Katarungang Pambarangay complaints name people: only the Barangay office handles them. */
+export const PRIVATE_CATEGORIES = ['blotter', 'mediation'];
+const isPrivate = (c: string) => PRIVATE_CATEGORIES.includes(c);
 const CATEGORY_OFFICE: Record<Category, string> = {
   repair: 'barangay',
   garbage: 'barangay',
   peace_order: 'tanod',
   blotter: 'barangay',
+  mediation: 'barangay',
   health: 'health',
+  disaster: 'barangay',
   request: 'barangay',
   suggestion: 'barangay',
   other: 'barangay',
@@ -63,14 +68,14 @@ type Report = {
 /** Blotters: only the Barangay Admins (Secretary, Punong Barangay) and the assigned official. Never public. */
 function canHandle(req: Request, r: Report): boolean {
   if (r.assigned_to === req.auth!.userId) return true;
-  if (r.category === 'blotter') return hasRole(req, 'barangay_admin');
+  if (isPrivate(r.category)) return hasRole(req, 'barangay_admin');
   return canManageOffice(req, r.assigned_office_id);
 }
 
 const blank = (v: unknown) => (v === '' ? undefined : v);
 const createSchema = z
   .object({
-    category: z.enum(['repair', 'garbage', 'peace_order', 'blotter', 'health', 'request', 'suggestion', 'other']),
+    category: z.enum(['repair', 'garbage', 'peace_order', 'blotter', 'mediation', 'health', 'disaster', 'request', 'suggestion', 'other']),
     title: z.string().trim().min(3).max(150),
     description: z.string().trim().min(5).max(5000),
     purok_id: z.preprocess(blank, z.uuid().optional()),
@@ -88,9 +93,9 @@ const createSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.is_anonymous && v.category !== 'suggestion') ctx.addIssue({ code: 'custom', message: 'Only suggestions can be sent anonymously', path: ['is_anonymous'] });
-    if (v.category === 'blotter') {
+    if (isPrivate(v.category)) {
       for (const key of ['complainant', 'respondent', 'narrative'] as const) {
-        if (!v[key]) ctx.addIssue({ code: 'custom', message: 'is required for blotter reports', path: [key] });
+        if (!v[key]) ctx.addIssue({ code: 'custom', message: v.category === 'mediation' ? 'is required for a mediation complaint' : 'is required for blotter reports', path: [key] });
       }
     }
   });
@@ -132,7 +137,7 @@ residentReportsRouter.post('/resident-reports', upload.array('photos', 3), async
           latitude: input.latitude ?? null,
           longitude: input.longitude ?? null,
           occurred_at: input.occurred_at ?? null,
-          urgency: input.urgency,
+          urgency: input.category === 'disaster' ? 'urgent' : input.urgency,
           is_anonymous: input.is_anonymous,
           assigned_office_id: office.id,
           assisted_by: subject.assistedBy,
@@ -141,7 +146,7 @@ residentReportsRouter.post('/resident-reports', upload.array('photos', 3), async
         .single(),
     ) as Report;
     if (stored.length) check(await db.from('resident_report_photos').insert(stored.map((photo_path) => ({ report_id: row.id, photo_path }))));
-    if (input.category === 'blotter') {
+    if (isPrivate(input.category)) {
       check(
         await db.from('blotter_details').insert({
           report_id: row.id,
@@ -208,7 +213,7 @@ residentReportsRouter.get('/resident-reports/:id', async (req, res) => {
   const [updates, photos, blotter] = await Promise.all([
     db.from('resident_report_updates').select('*').eq('report_id', id).order('created_at'),
     db.from('resident_report_photos').select('id, photo_path, kind').eq('report_id', id),
-    r.category === 'blotter' ? db.from('blotter_details').select('*').eq('report_id', id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    isPrivate(r.category) ? db.from('blotter_details').select('*').eq('report_id', id).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
   type Update = { actor_id: string | null; is_internal: boolean; [k: string]: unknown };
   let timeline = check(updates) as Update[];
@@ -323,7 +328,7 @@ residentReportsRouter.post('/manage/resident-reports/:id/update', upload.single(
   if (input.status) change.status = input.status;
   if (input.status === 'resolved') change.resolved_at = new Date().toISOString();
   if (input.assigned_office_id && input.assigned_office_id !== r.assigned_office_id) {
-    if (r.category === 'blotter') throw badRequest('Blotter reports stay with the Barangay office.');
+    if (isPrivate(r.category)) throw badRequest('Blotters and mediation complaints stay with the Barangay office.');
     change.assigned_office_id = input.assigned_office_id;
   }
   if (input.assigned_to !== undefined && input.assigned_to !== r.assigned_to) {
@@ -332,7 +337,7 @@ residentReportsRouter.post('/manage/resident-reports/:id/update', upload.single(
   }
   if (Object.keys(change).length) check(await db.from('resident_reports').update(change).eq('id', id));
 
-  if (input.logbook_entry_no !== undefined && r.category === 'blotter') {
+  if (input.logbook_entry_no !== undefined && isPrivate(r.category)) {
     check(await db.from('blotter_details').update({ logbook_entry_no: input.logbook_entry_no || null }).eq('report_id', id));
   }
   if (req.file) {
