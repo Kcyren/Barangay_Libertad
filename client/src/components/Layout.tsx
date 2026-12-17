@@ -23,6 +23,7 @@ const paths: Record<string, ReactNode> = {
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>,
   inbox: <path d="M4 13h4l2 3h4l2-3h4M4 13l2-8h12l2 8v6H4z" />,
+  arrow: <path d="M5 12h14m-5-5 5 5-5 5" />,
   heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" />,
 };
 
@@ -91,6 +92,8 @@ function useCrumb() {
     ['/officials', t('Officials directory', 'Talaan ng mga opisyal')],
     ['/chats', t('Community chats', 'Mga chat')],
     ['/posts', t('Announcements', 'Mga anunsyo')],
+    ['/announcements', t('Announcements', 'Mga anunsyo')],
+    ['/about', t('About', 'Tungkol sa amin')],
     ['/settings', 'Settings'],
     ['/account', t('Account', 'Account')],
     ['/notifications', t('Notifications', 'Mga abiso')],
@@ -102,10 +105,10 @@ function useCrumb() {
 }
 
 function Sidebar({ onNavigate }: { onNavigate: () => void }) {
-  const { me, isAdmin, bootstrap } = useAuth();
+  const { session, me, isAdmin, bootstrap, signOut } = useAuth();
   const { t } = useLang();
+  const navigate = useNavigate();
   const s = bootstrap?.settings;
-  const verified = me?.profile?.status === 'verified';
   const link = (to: string, icon: string, label: string, end = false) => (
     <NavLink key={to} to={to} end={end} className={sideLink} onClick={onNavigate}>
       <Icon name={icon} className="h-[17px] w-[17px]" />
@@ -124,14 +127,16 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
       <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#94a5a0]">{t('Community', 'Komunidad')}</p>
       <nav aria-label={t('Community', 'Komunidad')} className="grid gap-0.5">
         {link('/', 'home', 'Home', true)}
+        {link('/announcements', 'news', t('Announcements', 'Mga anunsyo'))}
         {link('/officials', 'users', t('Officials directory', 'Talaan ng mga opisyal'))}
-        {verified && link('/chats', 'chat', t('Community chats', 'Mga chat'))}
+        {link('/chats', 'chat', t('Community chats', 'Mga chat'))}
         {link('/services', 'file', t('Document requests', 'Mga hiling na dokumento'))}
         {link('/reports', 'flag', t('Resident reports', 'Mga ulat ng residente'))}
         {link('/programs', 'gift', t('Programs & distributions', 'Mga programa at ayuda'))}
-        {verified && link('/contact', 'chat', t('My messages', 'Aking mga mensahe'))}
-        {link('/transparency', 'chart', t('Transparency board', 'Transparency board'))}
-        {link('/community', 'grid', t('Community', 'Komunidad'))}
+        {link('/contact', 'chat', t('My messages', 'Aking mga mensahe'))}
+        {link('/transparency', 'grid', t('Transparency board', 'Transparency board'))}
+        {link('/community', 'leaf', t('Community', 'Komunidad'))}
+        {link('/about', 'shield', t('About', 'Tungkol sa amin'))}
       </nav>
       <p className="mx-3 mb-2 mt-6 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#94a5a0]">Workspace</p>
       <nav aria-label="Workspace" className="grid gap-0.5">
@@ -140,6 +145,15 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         {me?.profile && link('/settings', 'settings', 'Settings')}
         {link('/help', 'heart', t('Get help now', 'Humingi ng tulong'))}
       </nav>
+      <div className="mt-4 grid gap-2 md:hidden">
+        <LanguageToggle className="w-full justify-center" />
+        {session ? (
+          <button type="button" className="btn-secondary w-full" onClick={async () => { await signOut(); onNavigate(); navigate('/'); }}>{t('Log out', 'Mag-log out')}</button>
+        ) : (
+          <NavLink to="/login" className="btn-primary w-full" onClick={onNavigate}>{t('Log in', 'Mag-log in')}</NavLink>
+        )}
+        <InstallButton className="btn-secondary w-full" />
+      </div>
       <div className="mt-auto pt-4">
         <div className="rounded-xl border border-[#dbece2] bg-[#edf6f0] p-3.5 text-[0.72rem] leading-relaxed text-[#315b4e]">
           <strong className="mb-0.5 block text-[0.78rem] text-[#254b41]">{t('Public service, made accessible', 'Serbisyong publiko, abot-kamay')}</strong>
@@ -285,10 +299,10 @@ export function Layout() {
 
       <nav aria-label={t('Quick navigation', 'Mabilis na nabigasyon')} className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         <MobileTab to="/" end icon="home" label="Home" />
+        <MobileTab to="/announcements" icon="news" label={t('Updates', 'Balita')} />
         <MobileTab to="/services" icon="file" label={t('Services', 'Serbisyo')} />
-        <MobileTab to="/transparency" icon="chart" label={t('Funds', 'Pondo')} />
-        {verified ? <MobileTab to="/chats" icon="chat" label="Chats" /> : <MobileTab to="/officials" icon="users" label={t('Officials', 'Opisyal')} />}
-        <MobileTab to="/account" icon="user" label={session ? 'Account' : t('More', 'Iba pa')} />
+        <MobileTab to="/chats" icon="chat" label="Chats" />
+        <MobileTab to="/officials" icon="users" label={t('Officials', 'Opisyal')} />
       </nav>
     </div>
   );

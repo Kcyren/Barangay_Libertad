@@ -42,6 +42,7 @@ const ACCOUNTS: SeedAccount[] = [
   { key: 'health', email: 'healthadmin@brgy.test', full_name: 'Test Barangay Midwife', birthdate: '1985-11-30', sex: 'female', status: 'verified', roles: ['health_admin'], office: { slug: 'health', position: 'Midwife' } },
   { key: 'tanod', email: 'tanod@brgy.test', full_name: 'Test Barangay Tanod', birthdate: '1980-06-10', sex: 'male', status: 'verified', roles: [], office: { slug: 'tanod', position: 'Tanod' } },
   { key: 'resident', email: 'resident@brgy.test', full_name: 'Test Verified Resident', birthdate: '1995-03-12', sex: 'male', status: 'verified', roles: [] },
+  { key: 'vawc', email: 'vawcdesk@brgy.test', full_name: 'Test VAWC Desk Officer', birthdate: '1988-02-14', sex: 'female', status: 'verified', roles: ['vawc_desk'] },
   { key: 'pending', email: 'pending@brgy.test', full_name: 'Test Pending Resident', birthdate: '1998-09-05', sex: 'female', status: 'pending', roles: [] },
 ];
 
@@ -294,6 +295,38 @@ async function main() {
     const { error } = await db.from('messages').insert(messages);
     if (error) fail('messages', error);
     console.log(`  welcome messages added: ${messages.length}`);
+  }
+
+  // Demo content for the newer modules. Everything is labeled SAMPLE so nobody mistakes it for real records.
+  const { count: eventCount } = await db.from('events').select('id', { count: 'exact', head: true });
+  if (!eventCount) {
+    const day = (n: number, h: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10) + `T${String(h).padStart(2, '0')}:00:00+08:00`;
+    const { error } = await db.from('events').insert([
+      { office_id: officeId('barangay'), title: 'SAMPLE: Community clean-up drive', description: 'Sample event for the demo.', category: 'cleanup', starts_at: day(5, 7), venue: 'Barangay hall', created_by: superId.value },
+      { office_id: officeId('barangay'), title: 'SAMPLE: Barangay assembly', description: 'Sample event for the demo.', category: 'assembly', starts_at: day(12, 14), venue: 'Covered court', created_by: superId.value },
+      { office_id: officeId('sk'), title: 'SAMPLE: Youth sports day', description: 'Sample SK event for the demo.', category: 'sports', starts_at: day(19, 8), venue: 'Covered court', created_by: superId.value },
+    ]);
+    if (error) console.warn('  events skipped:', error.message);
+    else console.log('  sample events added: 3');
+  }
+  const { count: fundCount } = await db.from('fund_entries').select('id', { count: 'exact', head: true });
+  if (!fundCount) {
+    const y = new Date().getFullYear();
+    const d = (m: number, day: number) => `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const today = new Date().toISOString().slice(0, 10);
+    const rows = [
+      { kind: 'income', category: 'General fund (IRA/NTA share)', description: '[SAMPLE] NTA share, first quarter', amount: 850000, entry_date: d(1, 15), payee_or_source: 'National government' },
+      { kind: 'income', category: 'Real property tax share', description: '[SAMPLE] RPT share', amount: 42000, entry_date: d(3, 10), payee_or_source: 'Municipal treasurer' },
+      { kind: 'income', category: 'Donations', description: '[SAMPLE] Donation for feeding program', amount: 15000, entry_date: d(4, 2), payee_or_source: 'Private donor' },
+      { kind: 'expense', category: 'Personnel and honoraria', description: '[SAMPLE] Honoraria of barangay workers', amount: 310000, entry_date: d(3, 30), payee_or_source: 'Barangay workers' },
+      { kind: 'expense', category: 'Infrastructure and repairs', description: '[SAMPLE] Drainage repair, Purok 2', amount: 185000, entry_date: d(4, 20), payee_or_source: 'Local supplier', reference_no: 'SAMPLE-0001' },
+      { kind: 'expense', category: 'Health and nutrition', description: '[SAMPLE] Supplemental feeding supplies', amount: 38000, entry_date: d(5, 5), payee_or_source: 'Local supplier' },
+      { kind: 'expense', category: 'Sports and youth (SK)', description: '[SAMPLE] SK basketball league equipment', amount: 22500, entry_date: d(5, 18), payee_or_source: 'Sports shop' },
+      { kind: 'expense', category: 'Office supplies', description: '[SAMPLE] Paper and printer ink', amount: 6400, entry_date: d(6, 3), payee_or_source: 'Bookstore' },
+    ].filter((r) => r.entry_date <= today);
+    const { error } = await db.from('fund_entries').insert(rows.map((r) => ({ ...r, created_by: superId.value })));
+    if (error) console.warn('  fund entries skipped (run migration 0700 first):', error.message);
+    else console.log(`  sample fund entries added: ${rows.length}`);
   }
 
   console.log('\nSeed complete. All test accounts use SEED_PASSWORD.');

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { api } from '../lib/api';
 import type { ActiveAlerts } from '../lib/types';
 import { useAuth } from '../context/AuthContext';
-import { Alert } from '../components/ui';
+import { Alert, PageHeader } from '../components/ui';
 import { formatDate } from '../lib/age';
 import { FeedView } from '../components/FeedView';
 import { ReverifyPrompt } from '../components/LightExtras';
@@ -71,8 +71,48 @@ function CheckinPrompt() {
   );
 }
 
+type UpcomingEvent = { id: string; title: string; starts_at: string; venue: string | null; category: string };
+
+function SectionTitle({ title, sub, link, to }: { title: string; sub?: string; link?: string; to?: string }) {
+  return (
+    <div className="mb-3.5 flex items-center justify-between gap-2.5">
+      <div>
+        <h2 className="text-base font-bold tracking-tight">{title}</h2>
+        {sub && <p className="mt-1 text-[0.72rem] text-muted">{sub}</p>}
+      </div>
+      {link && to && <Link to={to} className="text-[0.72rem] font-bold text-[#2b806b]">{link} →</Link>}
+    </div>
+  );
+}
+
+function UpcomingEvents() {
+  const { t } = useLang();
+  const [items, setItems] = useState<UpcomingEvent[] | null>(null);
+  useEffect(() => {
+    api<UpcomingEvent[]>('/events').then((r) => setItems(r.slice(0, 3))).catch(() => setItems([]));
+  }, []);
+  return (
+    <section className="card">
+      <SectionTitle title={t('Upcoming events', 'Mga paparating na aktibidad')} link={t('View all', 'Tingnan lahat')} to="/community/events" />
+      {items === null && <p className="text-[0.75rem] text-muted">…</p>}
+      {items?.length === 0 && <p className="text-[0.75rem] text-muted">{t('No upcoming events yet.', 'Wala pang paparating na aktibidad.')}</p>}
+      {items?.map((e) => (
+        <div key={e.id} className="flex items-baseline gap-3 border-b border-[#eef2ef] py-2.5 text-[0.75rem] text-[#5d7268] last:border-0">
+          <span className="whitespace-nowrap text-[0.68rem] font-semibold uppercase text-[#7d958a]">
+            {new Date(e.starts_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}
+          </span>
+          <div>
+            <strong className="block text-[0.8rem] text-[#294b3d]">{e.title}</strong>
+            {e.venue ?? e.category}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function HomePage() {
-  const { session, bootstrap, me } = useAuth();
+  const { session, me } = useAuth();
   const { t } = useLang();
   useEffect(() => {
     if (!me?.profile) return;
@@ -80,80 +120,124 @@ export function HomePage() {
       .then(() => window.dispatchEvent(new Event('brgy:notifications-changed')))
       .catch(() => undefined);
   }, [me?.profile]);
-  const s = bootstrap?.settings;
-  const place = [s?.municipality, s?.province].filter(Boolean).join(', ');
   const first = me?.profile?.full_name.split(' ')[0];
 
-  const actions = [
-    { to: '/services/request', label: t('Request a document', 'Humiling ng dokumento'), desc: t('Clearance, certificates, permits', 'Clearance, sertipiko, permit'), icon: 'file', tone: '' },
-    { to: '/reports/new', label: t('Report a problem', 'Mag-report'), desc: t('Streetlights, garbage, safety', 'Ilaw, basura, kaligtasan'), icon: 'flag', tone: 'ico-pink' },
-    { to: '/transparency', label: t('Barangay funds', 'Pondo ng barangay'), desc: t('Money in and out', 'Pumasok at lumabas na pera'), icon: 'chart', tone: 'ico-gold' },
-    { to: '/programs', label: t('Programs', 'Mga programa'), desc: t('Aid and distributions', 'Ayuda at distribusyon'), icon: 'gift', tone: 'ico-blue' },
-    { to: '/officials', label: t('Officials', 'Mga opisyal'), desc: t('Who to contact', 'Sino ang kakausapin'), icon: 'users', tone: '' },
-    { to: '/help', label: t('Get help', 'Tulong'), desc: t('Confidential help', 'Kumpidensyal na tulong'), icon: 'heart', tone: 'ico-pink' },
+  const quick = [
+    { to: '/services', icon: 'file', tone: '', title: t('Request a document', 'Humiling ng dokumento'), sub: t('Clearances & more', 'Clearance at iba pa') },
+    { to: '/reports/new', icon: 'flag', tone: 'ico-gold', title: t('Send a report', 'Magpadala ng ulat'), sub: t('Let the office know', 'Ipaalam sa opisina') },
+    { to: '/officials', icon: 'users', tone: 'ico-blue', title: t('Meet your officials', 'Kilalanin ang mga opisyal'), sub: t('Find the right office', 'Hanapin ang tamang opisina') },
   ];
 
   return (
-    <div className="space-y-6">
-      <section className="relative flex min-h-[188px] items-center overflow-hidden rounded-2xl bg-hero px-6 py-7 text-white sm:px-8">
+    <div>
+      <PageHeader
+        title={first ? `Magandang araw, ${first}!` : 'Magandang araw, kabarangay!'}
+        subtitle={t('Your community, connected in one place.', 'Ang inyong komunidad, nagdugtong sa iisang lugar.')}
+        actions={<Link to="/services" className="btn-secondary">{t('Explore services', 'Tingnan ang mga serbisyo')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>}
+      />
+
+      <section className="relative mb-6 flex min-h-[188px] items-center justify-between overflow-hidden rounded-2xl bg-hero px-6 py-7 text-white sm:px-8">
         <div aria-hidden className="absolute -top-20 right-[85px] h-80 w-80 rounded-full border border-[rgba(209,235,214,0.12)]" />
         <div aria-hidden className="absolute -top-10 right-[125px] h-60 w-60 rounded-full border border-[rgba(209,235,214,0.12)]" />
-        <div className="relative z-10 max-w-xl">
-        <p className="text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#9ad6ad]">{place || t('Barangay portal', 'Portal ng barangay')}</p>
-        <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight sm:text-[1.65rem]">
-          {first ? t(`Magandang araw, ${first}!`, `Magandang araw, ${first}!`) : (s?.barangay_name ?? 'Barangay Libertad')}
-        </h1>
-        <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-[#c0d6c9]">
-          {t('Announcements, services, and where the barangay money goes, all in one place.', 'Mga anunsyo, serbisyo, at kung saan napupunta ang pera ng barangay, nasa iisang lugar.')}
-        </p>
-        {!session && (
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Link to="/signup" className="inline-flex min-h-11 items-center rounded-[9px] bg-[#f4d394] px-4 text-sm font-bold text-[#3a493b]">{t('Create an account', 'Gumawa ng account')}</Link>
-            <Link to="/login" className="inline-flex min-h-11 items-center rounded-[9px] border border-white/40 px-4 text-sm font-bold">{t('Log in', 'Mag-log in')}</Link>
+        <div className="relative z-10 max-w-[550px]">
+          <p className="mb-2 text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#9ad6ad]">{t('Together for Libertad', 'Sama-sama para sa Libertad')}</p>
+          <h2 className="mb-2.5 text-2xl font-bold leading-tight tracking-tight">
+            {t('A connected and', 'Isang konektado at')}<br />{t('informed community.', 'may-alam na komunidad.')}
+          </h2>
+          <p className="max-w-[490px] text-[0.85rem] leading-relaxed text-[#c0d6c9]">
+            {t('Find announcements, connect with your community, and access barangay services — all in one place.', 'Mga anunsyo, ugnayan sa komunidad, at serbisyo ng barangay — nasa iisang lugar.')}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link to="/officials" className="inline-flex min-h-11 items-center gap-2 rounded-[9px] bg-[#f4d394] px-4 text-sm font-bold text-[#3a493b]">
+              {t('Get to know your officials', 'Kilalanin ang mga opisyal')} <Icon name="arrow" className="h-[15px] w-[15px]" />
+            </Link>
+            {!session && <Link to="/signup" className="inline-flex min-h-11 items-center rounded-[9px] border border-white/40 px-4 text-sm font-bold">{t('Create an account', 'Gumawa ng account')}</Link>}
           </div>
-        )}
         </div>
-        <span className="absolute bottom-3 right-4 hidden rounded-full bg-[#f4d394] px-3 py-1.5 text-[0.62rem] font-extrabold tracking-wide text-[#345749] sm:block">{t('Serbisyong tapat', 'Serbisyong tapat')}</span>
-      </section>
-
-      <CheckinPrompt />
-      <ReverifyPrompt />
-      {session && <StatusPanel />}
-
-      <section aria-labelledby="todo">
-        <h2 id="todo" className="mb-3 text-lg font-semibold">{t('What would you like to do?', 'Ano ang gusto mong gawin?')}</h2>
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
-          {actions.map((a) => (
-            <li key={a.to}>
-              <Link to={a.to} className="card block h-full min-h-28 p-4 sm:p-4">
-                <span className={`ico ${a.tone}`}><Icon name={a.icon} /></span>
-                <strong className="mt-3 block font-[family-name:var(--font-display)] text-[0.82rem]">{a.label}</strong>
-                <small className="mt-1 block text-[0.7rem] text-muted">{a.desc}</small>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-label={t('Announcements', 'Mga anunsyo')} className="card">
-        <FeedView />
-      </section>
-
-      <section aria-labelledby="office" className="grid gap-4 sm:grid-cols-2">
-        <div className="card">
-          <h2 id="office" className="text-lg font-semibold">{t('Barangay hall', 'Barangay hall')}</h2>
-          {s?.office_hours && <p className="mt-1">{s.office_hours}</p>}
-          {s?.office_hotline && (
-            <p className="mt-1">
-              Hotline: <a href={`tel:${s.office_hotline.replace(/[^0-9+]/g, '')}`} className="font-semibold text-brand underline">{s.office_hotline}</a>
-            </p>
-          )}
+        <div className="relative z-10 hidden h-[130px] w-[210px] items-center justify-center text-[#d8eedc] md:flex">
+          <Icon name="home" className="h-28 w-28 opacity-65 [stroke-width:0.65]" />
+          <span className="absolute bottom-2 right-3.5 rounded-full bg-[#f4d394] px-3 py-1.5 text-center text-[0.62rem] font-extrabold leading-tight tracking-wide text-[#345749]">PUBLIC SERVICE<br />COMMUNITY FIRST</span>
         </div>
-        <Link to="/transparency" className="card block hover:bg-brand-soft">
-          <h2 className="text-lg font-semibold">{t('Transparency board', 'Transparency board')}</h2>
-          <p className="mt-1 text-muted">{t('See money in and out, fees, receipts and projects. Download or print.', 'Tingnan ang pumasok at lumabas na pera, bayarin, resibo at proyekto. I-download o i-print.')}</p>
-        </Link>
       </section>
+
+      <div className="space-y-4">
+        <CheckinPrompt />
+        <ReverifyPrompt />
+        {session && <StatusPanel />}
+      </div>
+
+      <div className="mt-1 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid content-start gap-5">
+          <section>
+            <SectionTitle title={t('How can we help?', 'Paano kami makakatulong?')} sub={t('A few helpful places to start', 'Ilang lugar para magsimula')} />
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              {quick.map((q) => (
+                <Link key={q.to} to={q.to} className="card block min-h-28 p-3 sm:p-4">
+                  <span className={`ico ${q.tone}`}><Icon name={q.icon} /></span>
+                  <strong className="mt-3 block font-[family-name:var(--font-display)] text-[0.78rem]">{q.title}</strong>
+                  <small className="mt-1 block text-[0.68rem] text-muted">{q.sub}</small>
+                </Link>
+              ))}
+            </div>
+          </section>
+          <section>
+            <SectionTitle title={t('Community updates', 'Mga balita sa komunidad')} sub={t('The latest from your barangay', 'Pinakabago mula sa barangay')} />
+            <div className="card">
+              <FeedView />
+            </div>
+          </section>
+        </div>
+
+        <aside className="grid content-start gap-5">
+          <section className="card">
+            <SectionTitle title={t('Your community', 'Ang inyong komunidad')} sub={t('A space for every kabarangay', 'Para sa bawat kabarangay')} />
+            {[
+              { icon: 'chat', tone: '', h: t('Stay in the conversation', 'Makibahagi sa usapan'), p: t('Connect with verified members in community chats.', 'Makipag-ugnayan sa mga beripikadong miyembro sa chats.') },
+              { icon: 'gift', tone: 'ico-gold', h: t('Explore community programs', 'Tingnan ang mga programa'), p: t('See activities and distribution updates.', 'Mga aktibidad at balita sa distribusyon.') },
+            ].map((r) => (
+              <div key={r.h} className="flex items-start gap-3 border-b border-[#eef2ef] py-3 last:border-0">
+                <span className={`ico ${r.tone}`}><Icon name={r.icon} /></span>
+                <div>
+                  <strong className="block text-[0.8rem]">{r.h}</strong>
+                  <p className="mt-1 text-[0.7rem] leading-normal text-muted">{r.p}</p>
+                </div>
+              </div>
+            ))}
+            <Link to="/community" className="mt-1 inline-flex items-center gap-2 text-[0.8rem] font-bold text-[#287660]">{t('Explore community', 'Tingnan ang komunidad')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+          </section>
+
+          <UpcomingEvents />
+
+          <section className="card">
+            <SectionTitle title={t('At a glance', 'Sa isang tingin')} sub={t('For residents of Libertad', 'Para sa mga residente ng Libertad')} />
+            {[
+              [t('Announcements', 'Mga anunsyo'), t('Updates from your barangay offices.', 'Balita mula sa mga opisina ng barangay.')],
+              [t('Online requests', 'Online na hiling'), t('Apply online, pick up at the barangay hall.', 'Mag-apply online, kunin sa barangay hall.')],
+              [t('Community support', 'Suporta sa komunidad'), t('Reach the right office through the directory.', 'Hanapin ang tamang opisina sa directory.')],
+            ].map(([h, p]) => (
+              <div key={h} className="flex items-start gap-3 border-b border-[#eef2ef] py-3 last:border-0">
+                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#58b990]" />
+                <div>
+                  <strong className="block text-[0.8rem]">{h}</strong>
+                  <p className="mt-1 text-[0.7rem] text-muted">{p}</p>
+                </div>
+              </div>
+            ))}
+          </section>
+
+          <section className="card">
+            <SectionTitle title={t('Public transparency', 'Pampublikong transparency')} sub={t('See how community funds are used', 'Tingnan kung paano ginagamit ang pondo')} />
+            <p className="text-[0.75rem] leading-relaxed text-muted">{t('Money in and out, fees, receipts and projects. Anyone can view and download.', 'Pumasok at lumabas na pera, bayarin, resibo at proyekto. Puwedeng tingnan at i-download ng kahit sino.')}</p>
+            <Link to="/transparency" className="mt-2 inline-flex items-center gap-2 text-[0.8rem] font-bold text-[#287660]">{t('View transparency board', 'Tingnan ang transparency board')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+          </section>
+
+          <div className="rounded-[11px] border border-[#f6e9ce] bg-[#fff9ec] p-4 text-[0.75rem] leading-relaxed text-[#7a5f2f]">
+            <b className="mb-1 block text-[0.8rem] text-[#6c5a37]">{t('For emergencies', 'Para sa emergency')}</b>
+            {t('Contact your local emergency services directly. Online reports are not monitored 24/7.', 'Tumawag agad sa emergency services. Hindi binabantayan nang 24/7 ang online na report.')}
+            {' '}<Link to="/services" className="font-semibold underline">{t('See hotlines', 'Tingnan ang hotlines')}</Link>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

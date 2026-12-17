@@ -76,6 +76,8 @@ const PickupSlotsPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then
 const PurokLeadersPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PurokLeadersPage })));
 const PurokPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PurokPage })));
 const ReverifyPage = lazy(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.ReverifyPage })));
+const AnnouncementsPage = lazy(() => import('./pages/AboutPages').then((m) => ({ default: m.AnnouncementsPage })));
+const AboutPage = lazy(() => import('./pages/AboutPages').then((m) => ({ default: m.AboutPage })));
 const AccountPage = lazy(() => import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })));
 const FundsPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsPage })));
 const FundsAdminPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsAdminPage })));
@@ -133,6 +135,8 @@ export function App() {
             <Route path="community/funds" element={<Navigate to="/transparency" replace />} />
             <Route path="transparency" element={<FundsPage />} />
             <Route path="account" element={<AccountPage />} />
+            <Route path="announcements" element={<AnnouncementsPage />} />
+            <Route path="about" element={<AboutPage />} />
             <Route path="purok" element={<RequireAuth><PurokPage /></RequireAuth>} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="rules" element={<RulesPage />} />
