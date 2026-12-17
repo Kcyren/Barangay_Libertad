@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { Alert, PageHeader } from '../components/ui';
 import { formatDate } from '../lib/age';
 import { FeedView } from '../components/FeedView';
+import { ResidentIdCard, SAMPLE_CARD } from '../components/ResidentIdCard';
+import { samplePhotoDataUrl } from './residentId/shared';
 import { ReverifyPrompt } from '../components/LightExtras';
 import { useLang } from '../lib/i18n';
 import { Icon } from '../components/Layout';
@@ -180,6 +182,7 @@ export function HomePage() {
               ))}
             </div>
           </section>
+          <ResidentIdPromo />
           <section>
             <SectionTitle title={t('Community updates', 'Mga balita sa komunidad')} sub={t('The latest from your barangay', 'Pinakabago mula sa barangay')} />
             <div className="card">
@@ -239,5 +242,30 @@ export function HomePage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Home card that leads to the Resident ID request form. */
+function ResidentIdPromo() {
+  const { t } = useLang();
+  const { bootstrap } = useAuth();
+  const settings = {
+    barangay_name: bootstrap?.settings.barangay_name ?? 'Barangay Libertad',
+    municipality: bootstrap?.settings.municipality ?? null,
+    province: bootstrap?.settings.province ?? null,
+    punong_barangay_name: bootstrap?.settings.punong_barangay_name ?? null,
+  };
+  return (
+    <Link to="/services/resident-id" className="card group flex items-center gap-4 overflow-hidden border-l-4 border-l-[#b99a64] p-4 sm:gap-6 sm:p-5">
+      <div aria-hidden className="w-[74px] shrink-0 -rotate-6 overflow-hidden rounded-[8px] shadow-[0_10px_22px_-10px_rgba(16,38,60,0.55)] ring-1 ring-black/10 transition group-hover:rotate-0 sm:w-[92px]">
+        <ResidentIdCard side="front" data={SAMPLE_CARD} settings={settings} images={{ photo: samplePhotoDataUrl() }} className="block h-auto w-full" title="" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="eyebrow mb-1">{t('New · Online application', 'Bago · Online na pag-apply')}</p>
+        <h3 className="font-[family-name:var(--font-display)] text-base font-bold sm:text-lg">{t('Get your Barangay Resident ID', 'Kumuha ng Barangay Resident ID')}</h3>
+        <p className="mt-1 text-[0.8rem] text-muted">{t('Fill in the form or let your National ID / Voter\'s ID fill it in, add a white-background photo, and claim it at the hall.', 'Punan ang form o gamitin ang iyong National ID / Voter\'s ID, maglagay ng litratong puti ang background, at kunin sa hall.')}</p>
+        <span className="btn-primary mt-3 inline-flex min-h-10 px-4 text-sm">{t('Apply now', 'Mag-apply na')} <Icon name="arrow" className="h-[15px] w-[15px]" /></span>
+      </div>
+    </Link>
   );
 }

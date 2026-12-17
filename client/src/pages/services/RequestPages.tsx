@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
@@ -12,6 +12,9 @@ export type RequestTypeInfo = {
   slug: string;
   name: string;
   category: 'certificate' | 'permit' | 'dispute' | 'service';
+  service_group?: string | null;
+  handled_note?: string | null;
+  link_to?: string | null;
   description: string | null;
   form_fields: FormFieldDef[];
   purposes: string[];
@@ -50,12 +53,20 @@ export type RequestItem = {
   can_handle?: boolean;
 };
 
-const CATEGORY_TITLES: Record<string, string> = {
-  certificate: 'Certificates',
-  permit: 'Permits and clearances',
-  dispute: 'Disputes and records',
-  service: 'Services',
-};
+/** The barangay's service groups, in this order. */
+const GROUPS: { name: string; icon: string; who: string }[] = [
+  { name: 'Certificates', icon: '📄', who: 'Secretary prepares, Punong Barangay signs, Treasurer collects fees' },
+  { name: 'Permits and clearances', icon: '🏗️', who: 'Secretary processes, Treasurer collects, Punong Barangay approves' },
+  { name: 'IDs and records', icon: '🪪', who: 'Secretary' },
+  { name: 'Assistance and referrals', icon: '🤝', who: 'Secretary drafts, Punong Barangay or a Kagawad endorses' },
+  { name: 'Health', icon: '➕', who: 'Health Center and BHWs' },
+  { name: 'Youth', icon: '🏀', who: 'SK Chairperson and SK Kagawads' },
+  { name: 'Peace and order', icon: '🛡️', who: 'Chief Tanod' },
+  { name: 'Property', icon: '🪑', who: 'Secretary schedules, Punong Barangay approves' },
+  { name: 'Disputes', icon: '⚖️', who: 'Lupon Secretary and Punong Barangay' },
+];
+const OLD_GROUP: Record<string, string> = { certificate: 'Certificates', permit: 'Permits and clearances', dispute: 'Disputes', service: 'Assistance and referrals' };
+const groupOf = (t: RequestTypeInfo) => t.service_group || OLD_GROUP[t.category] || 'Certificates';
 
 // Drafts keep only form answers, never uploads, IDs or private details.
 const draftKey = (slug: string) => `brgy:draft:request:${slug}`;
@@ -77,34 +88,59 @@ export function RequestFormPage() {
   if (!types) return <Spinner />;
 
   const type = types.find((t) => t.slug === slug);
-  if (!slug || !type) {
-    const groups = Object.keys(CATEGORY_TITLES).map((c) => ({ c, list: types.filter((t) => t.category === c) })).filter((g) => g.list.length);
-    return (
-      <div>
-        {assisted && <AssistedBanner name={assisted.name} />}
-        <PageHeader title="Request a document or service" subtitle="Pick what you need. You will see the fee and what to bring before you send." />
-        <div className="space-y-6">
-          {groups.map((g) => (
-            <section key={g.c}>
-              <h2 className="mb-2 text-lg font-semibold">{CATEGORY_TITLES[g.c]}</h2>
-              <ul className="grid gap-3 sm:grid-cols-2">
-                {g.list.map((t) => (
-                  <li key={t.id}>
-                    <Link to={`/services/request/${t.slug}${keep}`} className="card block h-full hover:bg-brand-soft">
-                      <p className="font-semibold">{t.name}</p>
-                      {t.description && <p className="mt-1 text-sm text-muted">{t.description}</p>}
-                      <p className="mt-2 text-sm">{t.fee > 0 ? `Fee: ${peso(t.fee)}` : 'No fee'}{t.requires_pickup ? ' · Pick up at the hall' : ''}</p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
+  if (type?.link_to) return <Navigate to={type.link_to} replace />;
+  if (!slug || !type) return <ServicePicker types={types} keep={keep} assisted={assisted} />;
+  return <RequestForm type={type} assistedFor={assisted} replaces={params.get('replaces')} onDone={(id) => navigate(`/requests/${id}`)} />;
+}
+
+function ServicePicker({ types, keep, assisted }: { types: RequestTypeInfo[]; keep: string; assisted: { id: string; name: string } | null }) {
+  const [q, setQ] = useState('');
+  const [group, setGroup] = useState('');
+  const needle = q.trim().toLowerCase();
+  const shown = types.filter((t) => (!group || groupOf(t) === group) && (!needle || `${t.name} ${t.description ?? ''}`.toLowerCase().includes(needle)));
+  const groups = [...GROUPS, ...[...new Set(types.map(groupOf))].filter((g) => !GROUPS.some((x) => x.name === g)).map((name) => ({ name, icon: '•', who: '' }))]
+    .map((g) => ({ ...g, list: shown.filter((t) => groupOf(t) === g.name) }))
+    .filter((g) => g.list.length);
+  return (
+    <div>
+      {assisted && <AssistedBanner name={assisted.name} />}
+      <PageHeader title="Request a document or service" subtitle="Pick what you need. You will see the fee and what to bring before you send." />
+      <div className="mb-5 space-y-3">
+        <input type="search" className="field-input max-w-md" placeholder="Search, for example: clearance, indigency, tent" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search services" />
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Service groups">
+          {[{ name: '', icon: '', who: '' }, ...GROUPS].map((g) => (
+            <button key={g.name || 'all'} role="tab" aria-selected={group === g.name} onClick={() => setGroup(g.name)} className={`min-h-9 whitespace-nowrap rounded-full border px-3 text-xs font-bold transition ${group === g.name ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3c5463] hover:bg-brand-soft'}`}>
+              {g.name ? `${g.icon} ${g.name}` : 'All services'}
+            </button>
           ))}
         </div>
       </div>
-    );
-  }
-  return <RequestForm type={type} assistedFor={assisted} replaces={params.get('replaces')} onDone={(id) => navigate(`/requests/${id}`)} />;
+      {groups.length === 0 && <p className="card text-muted">No service matches "{q}".</p>}
+      <div className="space-y-8">
+        {groups.map((g) => (
+          <section key={g.name}>
+            <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
+              <h2 className="text-lg font-bold">{g.icon} {g.name}</h2>
+              {g.who && <p className="text-xs text-muted">{g.who}</p>}
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {g.list.map((t) => (
+                <li key={t.id}>
+                  <Link to={t.link_to ?? `/services/request/${t.slug}${keep}`} className="card flex h-full flex-col hover:bg-brand-soft">
+                    <p className="font-semibold">{t.name}</p>
+                    {t.description && <p className="mt-1 text-sm text-muted">{t.description}</p>}
+                    <p className="mt-auto pt-2 text-xs font-semibold text-[#3c5463]">
+                      {t.link_to ? 'Opens its own page →' : <>{t.fee > 0 ? `Fee: ${peso(t.fee)}` : 'Free'}{t.requires_pickup ? ' · Pick up at the hall' : ''}{t.is_private ? ' · 🔒 Private' : ''}</>}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function RequestForm({ type, assistedFor, replaces, onDone }: { type: RequestTypeInfo; assistedFor: { id: string; name: string } | null; replaces: string | null; onDone: (id: string) => void }) {

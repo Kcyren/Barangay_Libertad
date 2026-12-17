@@ -12,7 +12,7 @@ import { audit } from '../lib/audit.js';
 export const postsRouter = Router();
 
 const BUCKET = 'post-attachments';
-const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENTS = 20;
 const SIGNED_URL_SECONDS = 60 * 60;
 
 // ---------------------------------------------------------------------
@@ -389,6 +389,29 @@ postsRouter.post('/posts', requireAuth, requireProfile, attachmentUpload.array('
   await audit(req, 'post.created', { type: 'post', id }, { feed: feed.slug, title: input.title, audience: input.audience });
   const [presented] = await present(req, [(await getPost(id))!], { admin: true });
   res.status(201).json(presented);
+});
+
+/**
+ * Adds more photos or files to a post. The editor sends big sets in small
+ * batches (hosting limits one upload to about 4.5 MB), so this only appends.
+ */
+postsRouter.post('/posts/:id/attachments', requireAuth, requireProfile, attachmentUpload.array('attachments', MAX_ATTACHMENTS), async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const post = await getPost(id);
+  if (!post || post.deleted_at) throw notFound('Post not found.');
+  await assertCanManagePost(req, post);
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  if (!files.length) throw badRequest('Choose the files to add.');
+  const existing = check(await db.from('post_attachments').select('sort_order').eq('post_id', id).order('sort_order')) as { sort_order: number }[];
+  if (existing.length + files.length > MAX_ATTACHMENTS) throw badRequest(`A post can have at most ${MAX_ATTACHMENTS} attachments.`);
+  const added = await storeFiles(id, files, (existing.at(-1)?.sort_order ?? -1) + 1);
+  try {
+    check(await db.from('post_attachments').insert(added));
+  } catch (err) {
+    await db.storage.from(BUCKET).remove(added.map((a) => a.file_path));
+    throw err;
+  }
+  res.status(201).json({ added: added.length });
 });
 
 postsRouter.patch('/posts/:id', requireAuth, requireProfile, attachmentUpload.array('attachments', MAX_ATTACHMENTS), async (req, res) => {

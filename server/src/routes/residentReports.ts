@@ -89,6 +89,7 @@ const createSchema = z
     respondent: z.string().trim().max(200).optional(),
     narrative: z.string().trim().max(5000).optional(),
     witnesses: z.string().trim().max(1000).optional(),
+    nature: z.preprocess(blank, z.enum(['neighbor', 'debt', 'minor_offense', 'family', 'other']).optional()),
     for_user_id: z.preprocess(blank, z.uuid().optional()),
   })
   .superRefine((v, ctx) => {
@@ -157,6 +158,10 @@ residentReportsRouter.post('/resident-reports', upload.array('photos', 3), async
         }),
       );
     }
+    if (input.category === 'mediation') {
+      const caseNo = check(await db.rpc('next_kp_case_no')) as string;
+      check(await db.from('kp_cases').insert({ report_id: row.id, case_no: caseNo, nature: input.nature ?? null }));
+    }
     await db.from('resident_report_updates').insert({ report_id: row.id, actor_id: req.auth!.userId, new_status: 'submitted', message: subject.assistedBy ? 'Filed at the barangay hall (assisted desk).' : null });
     await notify(subject.userId, 'report', 'Report received', `Report ${row.report_number}: ${row.title}`, row.id);
     await audit(req, 'resident_report.submitted', { type: 'resident_report', id: row.id }, { category: input.category, urgency: input.urgency, assisted: !!subject.assistedBy });
@@ -210,6 +215,7 @@ residentReportsRouter.get('/resident-reports/:id', async (req, res) => {
   const staff = canHandle(req, r);
   if (!own && !staff) throw notFound('Report not found.');
 
+  const kp = r.category === 'mediation' ? await loadKp(id, staff) : null;
   const [updates, photos, blotter] = await Promise.all([
     db.from('resident_report_updates').select('*').eq('report_id', id).order('created_at'),
     db.from('resident_report_photos').select('id, photo_path, kind').eq('report_id', id),
@@ -273,6 +279,7 @@ residentReportsRouter.get('/resident-reports/:id', async (req, res) => {
       resolved_at: r.resolved_at,
       photos: photoRows.map((p) => ({ id: p.id, kind: p.kind, url: urls.get(p.photo_path) ?? null })),
       blotter: check(blotter),
+      kp_case: kp,
     },
     timeline,
     can_handle: staff,
@@ -396,5 +403,119 @@ residentReportsRouter.post('/manage/resident-reports/:id/flag', async (req, res)
   if (!r || !canHandle(req, r)) throw notFound('Report not found.');
   check(await db.from('resident_reports').update({ flagged_false: flagged }).eq('id', id));
   await audit(req, flagged ? 'resident_report.flagged_false' : 'resident_report.unflagged', { type: 'resident_report', id }, { reporter: r.user_id });
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------
+// Katarungan pang Barangay cases (category 'mediation')
+// ---------------------------------------------------------------------
+type KpCase = { id: string; report_id: string; case_no: string; stage: string; [k: string]: unknown };
+
+async function loadKp(reportId: string, staff: boolean) {
+  const c = check(await db.from('kp_cases').select('*').eq('report_id', reportId).maybeSingle()) as KpCase | null;
+  if (!c) return null;
+  const hearings = check(await db.from('kp_hearings').select('*').eq('case_id', c.id).order('scheduled_at')) as Record<string, unknown>[];
+  return { ...c, hearings: staff ? hearings : hearings.map((h) => ({ ...h, result_note: null })) };
+}
+
+const kpStaff = [requireAuth, requireProfile];
+async function kpFor(req: Request, caseId: string) {
+  if (!hasRole(req, 'barangay_admin')) throw forbidden('Only the Barangay office handles Katarungan pang Barangay cases.');
+  const c = check(await db.from('kp_cases').select('*').eq('id', caseId).maybeSingle()) as KpCase | null;
+  if (!c) throw notFound('Case not found.');
+  const r = check(await db.from('resident_reports').select('id, user_id, status, report_number').eq('id', c.report_id).single()) as { id: string; user_id: string | null; status: string; report_number: string };
+  return { c, r };
+}
+
+async function kpLog(req: Request, r: { id: string; user_id: string | null; status: string }, message: string, newStatus?: string) {
+  await db.from('resident_report_updates').insert({ report_id: r.id, actor_id: req.auth!.userId, old_status: newStatus ? r.status : null, new_status: newStatus ?? null, message });
+  if (r.user_id) await notify(r.user_id, 'report', 'Update on your Katarungan pang Barangay case', message, r.id);
+}
+
+const phDate = (iso: string) => new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' });
+const KIND_TEXT: Record<string, string> = { mediation: 'Mediation with the Punong Barangay', conciliation: 'Conciliation with the Pangkat', arbitration: 'Arbitration' };
+
+residentReportsRouter.post('/manage/kp-cases/:id/hearings', ...kpStaff, async (req, res) => {
+  const { id } = parse(z.object({ id: z.uuid() }), req.params);
+  const input = parse(
+    z.object({
+      kind: z.enum(['mediation', 'conciliation', 'arbitration']),
+      scheduled_at: z.iso.datetime({ offset: true }),
+      place: z.string().trim().min(2).max(200).default('Barangay hall'),
+    }),
+    req.body,
+  );
+  const { c, r } = await kpFor(req, id);
+  if (['settled', 'certificate_issued', 'dismissed', 'withdrawn'].includes(c.stage)) throw conflict('This case is already closed.');
+  check(await db.from('kp_hearings').insert({ case_id: c.id, ...input, created_by: req.auth!.userId }));
+  const stage = input.kind === 'conciliation' ? 'conciliation' : c.stage === 'filed' ? 'mediation' : c.stage;
+  if (stage !== c.stage) check(await db.from('kp_cases').update({ stage }).eq('id', c.id));
+  if (['submitted', 'received', 'assigned'].includes(r.status)) check(await db.from('resident_reports').update({ status: 'in_progress' }).eq('id', r.id));
+  await kpLog(req, r, `Hearing set: ${KIND_TEXT[input.kind]} on ${phDate(input.scheduled_at)} at ${input.place}. Please come on time and bring a valid ID.`, ['submitted', 'received', 'assigned'].includes(r.status) ? 'in_progress' : undefined);
+  await audit(req, 'kp.hearing_set', { type: 'kp_case', id: c.id }, { case_no: c.case_no, kind: input.kind, scheduled_at: input.scheduled_at });
+  res.status(201).json({ ok: true });
+});
+
+residentReportsRouter.post('/manage/kp-hearings/:id', ...kpStaff, async (req, res) => {
+  const { id } = parse(z.object({ id: z.uuid() }), req.params);
+  const input = parse(z.object({ status: z.enum(['scheduled', 'held', 'postponed', 'no_show']), result_note: z.string().trim().max(2000).optional() }), req.body);
+  const h = check(await db.from('kp_hearings').select('id, case_id, scheduled_at, kind').eq('id', id).maybeSingle()) as { id: string; case_id: string; scheduled_at: string; kind: string } | null;
+  if (!h) throw notFound('Hearing not found.');
+  const { c, r } = await kpFor(req, h.case_id);
+  check(await db.from('kp_hearings').update({ status: input.status, result_note: input.result_note || null }).eq('id', id));
+  if (input.status === 'postponed') await kpLog(req, r, `The hearing on ${phDate(h.scheduled_at)} was postponed. A new date will be set.`);
+  await audit(req, 'kp.hearing_updated', { type: 'kp_case', id: c.id }, { hearing: id, status: input.status });
+  res.json({ ok: true });
+});
+
+const STAGE_TEXT: Record<string, string> = {
+  settled: 'The case was settled. Both sides signed an amicable settlement.',
+  certificate_issued: 'No settlement was reached. A Certificate to File Action was issued; you can now bring the case to court or the proper office.',
+  dismissed: 'The case was dismissed.',
+  withdrawn: 'The complaint was withdrawn.',
+  mediation: 'The case is under mediation with the Punong Barangay.',
+  conciliation: 'The case was referred to the Pangkat ng Tagapagkasundo for conciliation.',
+};
+
+residentReportsRouter.post('/manage/kp-cases/:id/stage', ...kpStaff, async (req, res) => {
+  const { id } = parse(z.object({ id: z.uuid() }), req.params);
+  const input = parse(
+    z
+      .object({
+        stage: z.enum(['mediation', 'conciliation', 'settled', 'certificate_issued', 'dismissed', 'withdrawn']),
+        settlement_date: z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()),
+        settlement_summary: z.string().trim().max(2000).optional(),
+        certificate_no: z.string().trim().max(40).optional(),
+        certificate_date: z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()),
+        note: z.string().trim().max(1000).optional(),
+      })
+      .superRefine((v, ctx) => {
+        if (v.stage === 'settled' && !v.settlement_date) ctx.addIssue({ code: 'custom', message: 'Enter the settlement date', path: ['settlement_date'] });
+        if (v.stage === 'certificate_issued' && (!v.certificate_no || !v.certificate_date)) ctx.addIssue({ code: 'custom', message: 'Enter the certificate number and date', path: ['certificate_no'] });
+        if ((v.stage === 'dismissed' || v.stage === 'withdrawn') && !v.note) ctx.addIssue({ code: 'custom', message: 'Give a reason', path: ['note'] });
+      }),
+    req.body,
+  );
+  const { c, r } = await kpFor(req, id);
+  const closing = ['settled', 'certificate_issued', 'dismissed', 'withdrawn'].includes(input.stage);
+  check(
+    await db
+      .from('kp_cases')
+      .update({
+        stage: input.stage,
+        settlement_date: input.stage === 'settled' ? input.settlement_date : c.settlement_date ?? null,
+        settlement_summary: input.stage === 'settled' ? input.settlement_summary || null : c.settlement_summary ?? null,
+        certificate_no: input.stage === 'certificate_issued' ? input.certificate_no : c.certificate_no ?? null,
+        certificate_date: input.stage === 'certificate_issued' ? input.certificate_date : c.certificate_date ?? null,
+        closed_at: closing ? new Date().toISOString() : null,
+      })
+      .eq('id', c.id),
+  );
+  const newStatus = closing ? (input.stage === 'settled' || input.stage === 'certificate_issued' ? 'resolved' : 'closed') : 'in_progress';
+  if (newStatus !== r.status) {
+    check(await db.from('resident_reports').update({ status: newStatus, ...(newStatus === 'resolved' ? { resolved_at: new Date().toISOString() } : {}) }).eq('id', r.id));
+  }
+  await kpLog(req, r, [STAGE_TEXT[input.stage], input.note].filter(Boolean).join(' '), newStatus !== r.status ? newStatus : undefined);
+  await audit(req, 'kp.stage', { type: 'kp_case', id: c.id }, { case_no: c.case_no, from: c.stage, to: input.stage });
   res.json({ ok: true });
 });

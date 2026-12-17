@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { fitPhoto } from '../../lib/image';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { FeedbackBox } from '../community/ResidentExtras';
+import { KP_NATURE, KpCaseCard, KpCheck, KpGuide, type KpCaseInfo } from './KpCase';
 import { AssistedBanner, Field, ServiceStatus, Timeline, useAssisted, type TimelineItem } from '../../components/services';
 
 /** Report types, in the order residents see them. `hidden` ones still show on older reports. */
@@ -42,8 +43,10 @@ export function ReportFormPage() {
   const { bootstrap } = useAuth();
   const assisted = useAssisted();
   const navigate = useNavigate();
-  const [category, setCategory] = useState('');
-  const [form, setForm] = useState({ title: '', description: '', purok_id: '', landmark: '', occurred_at: '', urgency: 'normal', complainant: '', respondent: '', narrative: '', witnesses: '' });
+  const [params] = useSearchParams();
+  const [category, setCategory] = useState(() => { const c = params.get('category') ?? ''; return REPORT_CATEGORIES[c] && !REPORT_CATEGORIES[c]!.hidden ? c : ''; });
+  const [kpOk, setKpOk] = useState(false);
+  const [form, setForm] = useState({ title: '', description: '', purok_id: '', landmark: '', occurred_at: '', urgency: 'normal', complainant: '', respondent: '', narrative: '', witnesses: '', nature: '' });
   const [anonymous, setAnonymous] = useState(false);
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -79,6 +82,7 @@ export function ReportFormPage() {
     data.set('category', category);
     for (const [k, v] of Object.entries(form)) {
       if (k === 'occurred_at') data.set(k, v ? new Date(v).toISOString() : '');
+      else if (k === 'nature') { if (category === 'mediation') data.set(k, v); }
       else if (category === 'blotter' || category === 'mediation' || !['complainant', 'respondent', 'narrative', 'witnesses'].includes(k)) data.set(k, v);
     }
     data.set('is_anonymous', String(category === 'suggestion' && anonymous));
@@ -130,6 +134,18 @@ export function ReportFormPage() {
     );
   }
 
+  if (category === 'mediation' && !kpOk) {
+    return (
+      <div className="space-y-5">
+        {assisted && <AssistedBanner name={assisted.name} />}
+        <PageHeader title="Katarungan pang Barangay" subtitle="Settle disputes at the barangay before going to court. Check first if your case can be handled here." />
+        <KpGuide />
+        <KpCheck onPass={() => setKpOk(true)} />
+        <button type="button" className="btn-secondary" onClick={() => setCategory('')}>Back to report types</button>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="space-y-5">
       {assisted && <AssistedBanner name={assisted.name} />}
@@ -174,11 +190,21 @@ export function ReportFormPage() {
       {(category === 'blotter' || category === 'mediation') && (
         <fieldset className="card grid gap-4 sm:grid-cols-2">
           <legend className="px-1 font-semibold">{category === 'mediation' ? 'Complaint details (Katarungan pang Barangay)' : 'Blotter details'}</legend>
-          {category === 'mediation' && <p className="sm:col-span-2 text-sm text-muted">The Lupon will call both sides to a mediation meeting. Only the Barangay office sees this complaint.</p>}
+          {category === 'mediation' && <p className="sm:col-span-2 text-sm text-muted">The Punong Barangay will call both sides to a mediation hearing. You get a case number and are notified of each hearing. Only the Barangay office sees this complaint.</p>}
+          {category === 'mediation' && (
+            <div className="sm:col-span-2">
+              <Field id="b-nature" label="What kind of dispute?">
+                <select id="b-nature" required className="field-input" value={form.nature} onChange={set('nature')}>
+                  <option value="">Choose…</option>
+                  {Object.entries(KP_NATURE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
           <Field id="b-comp" label="Complainant (who is reporting)">
             <input id="b-comp" required maxLength={200} className="field-input" value={form.complainant} onChange={set('complainant')} />
           </Field>
-          <Field id="b-resp" label="Respondent (who it is about)">
+          <Field id="b-resp" label={category === 'mediation' ? 'Respondent (the other side: full name and address)' : 'Respondent (who it is about)'}>
             <input id="b-resp" required maxLength={200} className="field-input" value={form.respondent} onChange={set('respondent')} />
           </Field>
           <div className="sm:col-span-2">
@@ -265,6 +291,7 @@ type ReportDetail = {
     resolved_at: string | null;
     photos: { id: string; kind: string; url: string | null }[];
     blotter: { complainant: string; respondent: string; narrative: string; witnesses: string | null; logbook_entry_no: string | null } | null;
+    kp_case?: KpCaseInfo | null;
   };
   timeline: TimelineItem[];
   can_handle: boolean;
@@ -323,7 +350,7 @@ export function ReportDetailPage() {
       </div>
       {r.blotter && (
         <div className="card space-y-1">
-          <h2 className="text-lg font-semibold">Blotter details</h2>
+          <h2 className="text-lg font-semibold">{r.category === 'mediation' ? 'Complaint details' : 'Blotter details'}</h2>
           <p><span className="font-semibold">Complainant:</span> {r.blotter.complainant}</p>
           <p><span className="font-semibold">Respondent:</span> {r.blotter.respondent}</p>
           <p className="whitespace-pre-wrap"><span className="font-semibold">Narrative:</span> {r.blotter.narrative}</p>
@@ -331,6 +358,7 @@ export function ReportDetailPage() {
           {r.blotter.logbook_entry_no && <p><span className="font-semibold">Logbook entry:</span> {r.blotter.logbook_entry_no}</p>}
         </div>
       )}
+      {r.kp_case && <KpCaseCard kp={r.kp_case} canHandle={data.can_handle} onChange={load} />}
       {data.can_handle && <HandlePanel data={data} onDone={load} />}
       {!data.can_handle && ['resolved', 'closed', 'rejected'].includes(r.status) && <FeedbackBox targetType="report" targetId={r.id} />}
       <section>

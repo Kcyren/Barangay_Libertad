@@ -41,6 +41,9 @@ type RequestType = {
   checks_blotter: boolean;
   is_active: boolean;
   sort_order: number;
+  service_group?: string | null;
+  handled_note?: string | null;
+  link_to?: string | null;
 };
 type DocRequest = {
   id: string;
@@ -209,6 +212,9 @@ requestsRouter.get('/request-types', async (_req, res) => {
         slug: t.slug,
         name: t.name,
         category: t.category,
+        service_group: t.service_group ?? null,
+        handled_note: t.handled_note ?? null,
+        link_to: t.link_to ?? null,
         description: t.description,
         form_fields: t.form_fields,
         purposes: t.purposes,
@@ -303,6 +309,17 @@ requestsRouter.post('/requests', upload.single('exemption_proof'), async (req, r
   if (subject.profile.status !== 'verified') throw forbidden('Requests open once the account is verified.');
   const type = (await loadTypes()).find((t) => t.id === input.request_type_id && t.is_active);
   if (!type) throw badRequest('Choose a request type.');
+  if (type.link_to) throw badRequest('This service has its own page.');
+  if (type.slug === 'cfa' || type.slug === 'settlement-copy') {
+    // Only a party to the case, and only at the right stage.
+    const caseNo = parseJson<Record<string, string>>(input.form_data, 'The form').case_no?.trim().toUpperCase();
+    const kp = caseNo
+      ? (check(await db.from('kp_cases').select('stage, resident_reports!inner(user_id)').eq('case_no', caseNo).maybeSingle()) as unknown as { stage: string; resident_reports: { user_id: string | null } } | null)
+      : null;
+    if (!kp || kp.resident_reports.user_id !== subject.userId) throw forbidden('Enter the case number of your own Katarungan pang Barangay case.');
+    if (type.slug === 'cfa' && kp.stage !== 'certificate_issued') throw badRequest('The Certificate to File Action is given only after mediation and conciliation fail. Your case is not at that stage.');
+    if (type.slug === 'settlement-copy' && kp.stage !== 'settled') throw badRequest('There is no settlement agreement for this case yet.');
+  }
   if (type.slug === 'blotter-copy') {
     // A certified true copy goes only to the people involved: the reporter.
     const reportNo = parseJson<Record<string, string>>(input.form_data, 'The form').report_number?.trim();

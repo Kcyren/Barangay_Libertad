@@ -20,7 +20,10 @@ const AUDIENCES: { value: PostAudience; label: string; hint: string }[] = [
   { value: 'program', label: 'Program beneficiaries', hint: 'Only tagged beneficiaries, such as 4Ps' },
 ];
 
-const MAX_FILES = 5;
+const MAX_FILES = 20;
+// Hosting accepts about 4.5 MB per upload, so files go up in batches below this size.
+const BATCH_BYTES = 3.5 * 1024 * 1024;
+const MAX_PDF = 4 * 1024 * 1024;
 
 /** ISO time to the value a datetime-local input expects, in the device's time zone. */
 function toLocalInput(iso: string | null): string {
@@ -54,6 +57,7 @@ export function PostEditorPage() {
   const [kept, setKept] = useState<Attachment[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [files, setFiles] = useState<File[]>([]);
+  const [progress, setProgress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -100,8 +104,8 @@ export function PostEditorPage() {
     const incoming = Array.from(list);
     const bad = incoming.find((f) => !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(f.type));
     if (bad) return setError(`"${bad.name}" is not a JPG, PNG, WebP or PDF file.`);
-    const tooBig = incoming.find((f) => f.type === 'application/pdf' && f.size > 10 * 1024 * 1024);
-    if (tooBig) return setError(`"${tooBig.name}" is larger than 10 MB.`);
+    const tooBig = incoming.find((f) => f.type === 'application/pdf' && f.size > MAX_PDF);
+    if (tooBig) return setError(`"${tooBig.name}" is larger than 4 MB. Make the PDF smaller first.`);
     if (totalFiles + incoming.length > MAX_FILES) return setError(`A post can have at most ${MAX_FILES} attachments.`);
     setError('');
     setFiles((f) => [...f, ...incoming]);
@@ -126,12 +130,28 @@ export function PostEditorPage() {
       if (isScheduledOrNew && publishAt) form.set('publish_at', fromLocalInput(publishAt));
       if (expiresAt) form.set('expires_at', fromLocalInput(expiresAt));
       if (removed.length) form.set('remove_attachments', removed.join(','));
+      // Photos are shrunk on the phone so they upload on slow connections.
+      setProgress(files.length ? 'Preparing photos…' : '');
+      const ready: { blob: Blob; name: string }[] = [];
       for (const file of files) {
-        // Photos are shrunk on the phone so they upload on slow connections.
-        if (file.type.startsWith('image/')) form.append('attachments', await fitPhoto(file), file.name.replace(/\.[^.]+$/, '.jpg'));
-        else form.append('attachments', file, file.name);
+        if (file.type.startsWith('image/')) ready.push({ blob: await fitPhoto(file), name: file.name.replace(/\.[^.]+$/, '.jpg') });
+        else ready.push({ blob: file, name: file.name });
       }
+      const batches: { blob: Blob; name: string }[][] = [];
+      for (const item of ready) {
+        const last = batches.at(-1);
+        if (last && last.reduce((n, x) => n + x.blob.size, 0) + item.blob.size <= BATCH_BYTES) last.push(item);
+        else batches.push([item]);
+      }
+      for (const item of batches[0] ?? []) form.append('attachments', item.blob, item.name);
+      setProgress(batches.length > 1 ? `Uploading 1 of ${batches.length}…` : files.length ? 'Uploading…' : '');
       const saved = await api<Post>(id ? `/posts/${id}` : '/posts', { method: id ? 'PATCH' : 'POST', form });
+      for (let i = 1; i < batches.length; i++) {
+        setProgress(`Uploading ${i + 1} of ${batches.length}…`);
+        const more = new FormData();
+        for (const item of batches[i]!) more.append('attachments', item.blob, item.name);
+        await api(`/posts/${saved.id}/attachments`, { method: 'POST', form: more });
+      }
       navigate(`/posts/${saved.id}`);
     } catch (err) {
       setError(errorMessage(err));
@@ -183,7 +203,7 @@ export function PostEditorPage() {
 
         <section className="card space-y-3">
           <h2 className="text-lg font-semibold">Attachments</h2>
-          <p className="text-sm text-muted">Up to {MAX_FILES} photos or PDF files (10 MB each).</p>
+          <p className="text-sm text-muted">Up to {MAX_FILES} photos or PDF files (PDF up to 4 MB). Photos are made smaller automatically.</p>
           {(kept.length > 0 || files.length > 0) && (
             <ul className="space-y-2">
               {kept.map((a) => (
@@ -282,7 +302,7 @@ export function PostEditorPage() {
 
         <div className="flex flex-wrap gap-3">
           <button className="btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : id ? 'Save changes' : publishAt ? 'Schedule post' : 'Post now'}
+            {busy ? progress || 'Saving…' : id ? 'Save changes' : publishAt ? 'Schedule post' : 'Post now'}
           </button>
           {id && <button type="button" className="btn-danger" disabled={busy} onClick={remove}>Remove post</button>}
         </div>

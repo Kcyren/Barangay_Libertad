@@ -39,7 +39,7 @@ export function requireImage(file: Express.Multer.File | undefined, label: strin
 
 export const attachmentUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * MB, files: 5 },
+  limits: { fileSize: 10 * MB, files: 20 },
 });
 
 export type AttachmentKind = { mime: ImageKind['mime'] | 'application/pdf'; ext: ImageKind['ext'] | 'pdf' };

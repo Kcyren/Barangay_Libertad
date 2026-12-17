@@ -107,6 +107,8 @@ More programs (for example Walang Gutom) are added as rows in `assistance_progra
 10. `20261217000900_service_role_grants.sql` (gives the server access to the tables; fixes "permission denied" / "Database error.")
 11. `20261217001000_resident_ids.sql` (Barangay Resident ID)
 12. `20261217001100_report_categories.sql` (Katarungan pang Barangay and Disaster report types)
+13. `20261217001200_kp_cases.sql` (Katarungan pang Barangay case tracking)
+14. `20261217001300_more_services.sql` (full list of barangay services, grouped)
 
 ## Deploying (Vercel free + Supabase free)
 
