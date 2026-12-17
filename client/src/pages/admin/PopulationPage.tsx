@@ -125,7 +125,7 @@ function Summary({ onOpen }: { onOpen?: (f: Partial<Filters>) => void }) {
   return (
     <div className="space-y-6">
       {/* headline numbers */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <Kpi label={t('Total population', 'Kabuuang populasyon')} value={fmt(s.total)} note={t(`as of ${formatDate(s.as_of)}`, `noong ${formatDate(s.as_of)}`)} big />
         <Kpi label={t('Male', 'Lalaki')} value={fmt(s.male)} note={pct(s.male, s.total)} swatch={MALE} onClick={onOpen && (() => onOpen({ sex: 'male' }))} />
         <Kpi label={t('Female', 'Babae')} value={fmt(s.female)} note={pct(s.female, s.total)} swatch={FEMALE} onClick={onOpen && (() => onOpen({ sex: 'female' }))} />
@@ -163,7 +163,7 @@ function Summary({ onOpen }: { onOpen?: (f: Partial<Filters>) => void }) {
       </div>
 
       <Panel title={t('Groups the barangay serves', 'Mga sektor na pinagsisilbihan')} sub={onOpen ? t('Tap a group to see the people in it.', 'I-tap ang grupo para makita ang mga kasapi.') : undefined}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
           {sectors.map((x) => (
             <button
               key={x.key}
@@ -209,11 +209,11 @@ function Kpi({ label, value, note, swatch, big, onClick }: { label: string; valu
         {swatch && <span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: swatch }} />}
         {label}
       </span>
-      <span className={`mt-1 block font-[family-name:var(--font-display)] font-bold tabular-nums tracking-tight ${big ? 'text-4xl text-brand' : 'text-3xl text-ink'}`}>{value}</span>
+      <span className={`mt-1 block font-[family-name:var(--font-display)] font-bold tabular-nums tracking-tight ${big ? 'text-4xl text-brand' : 'text-2xl text-ink sm:text-3xl'}`}>{value}</span>
       {note && <span className="block text-xs text-muted">{note}</span>}
     </>
   );
-  const cls = `card block w-full text-left ${big ? 'border-brand/30 bg-brand-soft' : ''}`;
+  const cls = `card block w-full p-3.5 text-left sm:p-5 ${big ? 'col-span-2 border-brand/30 bg-brand-soft sm:col-span-1' : ''}`;
   return onClick ? <button type="button" onClick={onClick} className={`${cls} transition hover:-translate-y-px hover:shadow`}>{body}</button> : <div className={cls}>{body}</div>;
 }
 

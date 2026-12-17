@@ -60,7 +60,8 @@ adminRouter.get('/admin/dashboard', requireRole(...ADMIN_ROLES, 'vawc_desk'), as
   if (hasRole(req, 'barangay_admin')) {
     const [pending, verified, newSignups, rejected, suspended] = await Promise.all([
       count(db.from('verification_requests').select('id', head).eq('status', 'pending')),
-      count(db.from('profiles').select('id', head).eq('status', 'verified')),
+      // From the residents list, so office logins (not residents) are not counted.
+      count(db.from('residents').select('id', head).eq('status', 'active').not('profile_id', 'is', null)),
       count(db.from('profiles').select('id', head).gte('created_at', weekAgo)),
       count(db.from('profiles').select('id', head).eq('status', 'rejected')),
       count(db.from('profiles').select('id', head).eq('status', 'suspended')),

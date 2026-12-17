@@ -173,9 +173,9 @@ function Steps() {
     [t('Claim at the hall', 'Kunin sa hall'), t('Bring a valid ID; your thumbmark is taken.', 'Magdala ng valid ID; kukunan ng thumbmark.')],
   ];
   return (
-    <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <ol className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
       {steps.map(([h, p], i) => (
-        <li key={h} className="card flex gap-3 py-4">
+        <li key={h} className="card flex flex-col gap-2 p-3 sm:flex-row sm:gap-3 sm:p-4">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand text-sm font-extrabold text-on-brand">{i + 1}</span>
           <div>
             <p className="font-bold">{h}</p>
