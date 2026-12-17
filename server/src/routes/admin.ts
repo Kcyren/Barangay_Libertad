@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, BUCKET_ID_DOCS } from '../supabase.js';
-import { ADMIN_ROLES, hasRole, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { ADMIN_ROLES, hasRole, holdsRole, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
 import { ageOn, todayIso } from '../lib/age.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
@@ -20,7 +20,7 @@ const idParam = z.object({ id: z.uuid() });
 // ---------------------------------------------------------------------
 // Dashboard
 // ---------------------------------------------------------------------
-adminRouter.get('/admin/dashboard', anyAdmin, async (req, res) => {
+adminRouter.get('/admin/dashboard', requireRole(...ADMIN_ROLES, 'vawc_desk'), async (req, res) => {
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
     const r = await q;
@@ -34,6 +34,21 @@ adminRouter.get('/admin/dashboard', anyAdmin, async (req, res) => {
     open_reports: await count(db.from('reports').select('id', head).eq('status', 'open')),
     posts_this_week: await count(db.from('posts').select('id', head).is('deleted_at', null).gte('created_at', weekAgo)),
   };
+
+  // Work waiting in the queues this person handles.
+  const offices = req.auth!.managedOfficeIds;
+  if (offices.length) {
+    const types = check(await db.from('request_types').select('id, handled_by_office_id, privacy_level')) as { id: string; handled_by_office_id: string; privacy_level: string }[];
+    const mine = types.filter((t) => (t.privacy_level === 'private' ? hasRole(req, 'barangay_admin') : offices.includes(t.handled_by_office_id))).map((t) => t.id);
+    if (mine.length) result.pending_requests = await count(db.from('document_requests').select('id', head).in('request_type_id', mine).in('status', ['submitted', 'under_review']));
+    let rr = db.from('resident_reports').select('id', head).in('assigned_office_id', offices).in('status', ['submitted', 'received', 'assigned', 'in_progress']);
+    if (!hasRole(req, 'barangay_admin')) rr = rr.neq('category', 'blotter');
+    result.open_resident_reports = await count(rr);
+    result.open_messages = await count(db.from('contact_threads').select('id', head).in('office_id', offices).eq('status', 'open'));
+  }
+  if (holdsRole(req, 'vawc_desk')) {
+    result.open_protection = await count(db.from('protection_requests').select('id', head).in('status', ['received', 'in_progress']));
+  }
 
   if (hasRole(req, 'barangay_admin')) {
     const [pending, verified, newSignups, rejected, suspended] = await Promise.all([
@@ -233,7 +248,7 @@ adminRouter.get('/admin/users/:id', verifier, async (req, res) => {
 });
 
 const roleSchema = z.object({
-  role: z.enum(['super_admin', 'barangay_admin', 'sk_admin', 'health_admin', 'tanod_admin']),
+  role: z.enum(['super_admin', 'barangay_admin', 'sk_admin', 'health_admin', 'tanod_admin', 'vawc_desk']),
   expires_at: isoDate.optional(),
 });
 

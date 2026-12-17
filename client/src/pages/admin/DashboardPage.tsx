@@ -12,7 +12,11 @@ type Counts = Partial<Record<
   | 'rejected_awaiting_resubmission'
   | 'suspended_accounts'
   | 'open_reports'
-  | 'posts_this_week',
+  | 'posts_this_week'
+  | 'pending_requests'
+  | 'open_resident_reports'
+  | 'open_messages'
+  | 'open_protection',
   number
 >>;
 
@@ -40,7 +44,17 @@ export function DashboardPage() {
     api<Counts>('/admin/dashboard').then(setCounts).catch((e) => setError(errorMessage(e)));
   }, []);
 
+  const manages = (me?.managedOffices.length ?? 0) > 0;
   const links = [
+    manages && { to: '/admin/requests', label: 'Document requests' },
+    manages && { to: '/admin/resident-reports', label: 'Resident reports' },
+    manages && { to: '/admin/distributions', label: 'Programs and distributions' },
+    { to: '/admin/inbox', label: 'Messages from residents' },
+    { to: '/admin/desk', label: 'Assisted desk' },
+    me?.roles.includes('vawc_desk') && { to: '/admin/protection', label: 'Confidential desk' },
+    manages && { to: '/admin/stats', label: 'Monthly summary' },
+    hasRole('barangay_admin') && { to: '/admin/request-types', label: 'Request types and fees' },
+    hasRole('barangay_admin') && { to: '/admin/exports', label: 'Backups' },
     (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/posts/new', label: 'New post' },
     (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/posts', label: 'Posts' },
     hasRole('barangay_admin') && { to: '/admin/verifications', label: 'Verify residents' },
@@ -48,7 +62,7 @@ export function DashboardPage() {
     hasRole('barangay_admin') && { to: '/admin/programs', label: '4Ps and assistance programs' },
     (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/officials', label: 'Officials directory' },
     hasRole('barangay_admin') && { to: '/admin/alerts', label: '⚠️ Emergency alert' },
-    { to: '/admin/reports', label: 'Reports' },
+    { to: '/admin/reports', label: 'Flagged content' },
     hasRole('super_admin') && { to: '/admin/audit', label: 'Audit log' },
     hasRole('super_admin') && { to: '/admin/settings', label: 'Barangay settings' },
   ].filter(Boolean) as { to: string; label: string }[];
@@ -60,6 +74,10 @@ export function DashboardPage() {
       {!counts && !error && <Spinner />}
       {counts && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Stat label="Requests to process" value={counts.pending_requests} to="/admin/requests" highlight />
+          <Stat label="Open resident reports" value={counts.open_resident_reports} to="/admin/resident-reports" highlight />
+          <Stat label="Unanswered messages" value={counts.open_messages} to="/admin/inbox" highlight />
+          <Stat label="Confidential requests" value={counts.open_protection} to="/admin/protection" highlight />
           <Stat label="Pending verifications" value={counts.pending_verifications} to="/admin/verifications" highlight />
           <Stat label="Verified residents" value={counts.verified_residents} />
           <Stat label="New sign-ups this week" value={counts.new_signups_this_week} />

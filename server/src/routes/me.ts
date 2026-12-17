@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { db, BUCKET_ID_DOCS } from '../supabase.js';
 import { requireAuth, requireProfile } from '../middleware/auth.js';

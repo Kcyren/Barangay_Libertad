@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { NotificationBell } from './NotificationBell';
 import { EmergencyBanner } from './EmergencyBanner';
+import { OfflineBanner } from './OfflineBanner';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center rounded-lg px-3 font-medium whitespace-nowrap ${
@@ -54,6 +55,11 @@ export function Layout() {
             Officials
           </NavLink>
           {me?.profile?.status === 'verified' && (
+            <NavLink to="/services" className={linkClass}>
+              Services
+            </NavLink>
+          )}
+          {me?.profile?.status === 'verified' && (
             <NavLink to="/chats" className={linkClass}>
               Chats
             </NavLink>
@@ -63,6 +69,11 @@ export function Layout() {
               Settings
             </NavLink>
           )}
+          {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && (
+            <NavLink to="/admin/inbox" className={linkClass}>
+              Inbox
+            </NavLink>
+          )}
           {isAdmin && (
             <NavLink to="/admin" className={linkClass}>
               Admin
@@ -70,6 +81,7 @@ export function Layout() {
           )}
         </nav>
       </header>
+      <OfflineBanner />
       <EmergencyBanner />
       <main id="main" className="mx-auto max-w-5xl px-4 py-6">
         <Outlet />

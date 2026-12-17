@@ -15,7 +15,11 @@ type Draft = {
   term_start: string;
   term_end: string;
   photo_url: string | null;
+  user_id: string;
+  contact_enabled: boolean;
 };
+type Member = { id: string; name: string };
+type Position = Official & { user_id: string | null; contact_enabled: boolean };
 
 const EMPTY: Draft = {
   display_name: '',
@@ -25,10 +29,13 @@ const EMPTY: Draft = {
   term_start: '',
   term_end: '',
   photo_url: null,
+  user_id: '',
+  contact_enabled: true,
 };
 
-function PositionForm({ officeId, draft, onSaved, onCancel }: {
+function PositionForm({ officeId, draft, members, onSaved, onCancel }: {
   officeId: string;
+  members: Member[];
   draft: Draft;
   onSaved: () => void;
   onCancel: () => void;
@@ -67,6 +74,8 @@ function PositionForm({ officeId, draft, onSaved, onCancel }: {
     for (const key of ['display_name', 'position_title', 'committee', 'sort_order', 'term_start', 'term_end'] as const) {
       data.set(key, form[key]);
     }
+    data.set('user_id', form.user_id);
+    data.set('contact_enabled', String(form.contact_enabled));
     if (photo) data.set('photo', photo, 'photo.jpg');
     if (removePhoto) data.set('remove_photo', 'true');
     try {
@@ -126,6 +135,19 @@ function PositionForm({ officeId, draft, onSaved, onCancel }: {
           <input id="pf-end" type="date" className="field-input" value={form.term_end} onChange={set('term_end')} />
         </div>
       </div>
+      <fieldset className="rounded-lg border border-line p-4">
+        <legend className="px-1 font-semibold">Contact an official</legend>
+        <label htmlFor="pf-user" className="field-label">Linked account (office member)</label>
+        <select id="pf-user" className="field-input" value={form.user_id} onChange={set('user_id')}>
+          <option value="">Not linked: residents message the office instead</option>
+          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+        <label className="mt-3 flex items-center gap-2">
+          <input type="checkbox" className="h-5 w-5" checked={form.contact_enabled} onChange={(e) => setForm((f) => ({ ...f, contact_enabled: e.target.checked }))} />
+          Show a Contact button for this official
+        </label>
+        <p className="mt-2 text-xs text-muted">Only office members appear in the list. Add them under Users first. Messages from minors always go to the office inbox.</p>
+      </fieldset>
       <p className="text-sm text-muted">
         Entries show in the public directory only while their term is in force. Do not add personal phone numbers or addresses.
       </p>
@@ -185,18 +207,19 @@ export function OfficialsManagePage() {
   const { me } = useAuth();
   const offices = me?.managedOffices ?? [];
   const [officeId, setOfficeId] = useState(offices[0]?.id ?? '');
-  const [list, setList] = useState<Official[] | null>(null);
+  const [list, setList] = useState<Position[] | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
   const [editing, setEditing] = useState<Draft | null>(null);
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
     if (!officeId) return;
     setList(null);
-    api<Official[]>(`/manage/offices/${officeId}/positions`).then(setList).catch((e) => setError(errorMessage(e)));
+    api<{ positions: Position[]; members: Member[] }>(`/manage/offices/${officeId}/positions`).then((d) => { setList(d.positions); setMembers(d.members); }).catch((e) => setError(errorMessage(e)));
   }, [officeId]);
   useEffect(load, [load]);
 
-  async function remove(p: Official) {
+  async function remove(p: Position) {
     if (!window.confirm(`Delete ${p.display_name} (${p.position_title}) from the directory? To keep history, set a term end date instead.`)) return;
     try {
       await api(`/manage/positions/${p.id}`, { method: 'DELETE' });
@@ -228,6 +251,7 @@ export function OfficialsManagePage() {
           key={editing.id ?? 'new'}
           officeId={officeId}
           draft={editing}
+          members={members}
           onCancel={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
         />
@@ -265,6 +289,8 @@ export function OfficialsManagePage() {
                       term_start: p.term_start ?? '',
                       term_end: p.term_end ?? '',
                       photo_url: p.photo_url,
+                      user_id: p.user_id ?? '',
+                      contact_enabled: p.contact_enabled,
                     })
                   }
                 >

@@ -1,4 +1,4 @@
-export type RoleName = 'super_admin' | 'barangay_admin' | 'sk_admin' | 'health_admin' | 'tanod_admin';
+export type RoleName = 'super_admin' | 'barangay_admin' | 'sk_admin' | 'health_admin' | 'tanod_admin' | 'vawc_desk';
 export type UserStatus = 'pending' | 'verified' | 'rejected' | 'suspended';
 
 export const ROLE_LABELS: Record<RoleName, string> = {
@@ -7,6 +7,7 @@ export const ROLE_LABELS: Record<RoleName, string> = {
   sk_admin: 'SK Admin',
   health_admin: 'Health Center Admin',
   tanod_admin: 'Tanod Admin',
+  vawc_desk: 'VAWC desk',
 };
 
 export interface Preferences {
@@ -71,6 +72,7 @@ export interface Bootstrap {
     youth_min_age: number;
     youth_max_age: number;
     senior_age: number;
+    hotlines: { name: string; number: string }[] | null;
   };
   feeds: { id: string; name: string; slug: string; is_barangay_wide: boolean }[];
   programs: { id: string; name: string; short_name: string | null }[];
@@ -88,6 +90,7 @@ export interface Official {
   term_start: string | null;
   term_end: string | null;
   is_current?: boolean;
+  can_contact?: boolean;
 }
 
 export type PostCategory = 'announcement' | 'event' | 'advisory' | 'emergency';

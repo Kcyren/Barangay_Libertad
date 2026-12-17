@@ -7,6 +7,7 @@ import { officialPhotoUpload, requireImage } from '../lib/uploads.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
 import { inTerm } from '../lib/terms.js';
+import { officeMembers } from '../lib/staff.js';
 
 /** Each group's admin manages only their own group; the Super Admin manages all. */
 export const officialsRouter = Router();
@@ -29,7 +30,18 @@ const positionSchema = z.object({
   term_start: z.preprocess(blankToUndefined, isoDate.optional()),
   term_end: z.preprocess(blankToUndefined, isoDate.optional()),
   remove_photo: z.string().optional(),
+  // The official's own account, for Contact. Empty = not linked.
+  user_id: z.preprocess(blankToUndefined, z.uuid().optional()),
+  contact_enabled: z.preprocess((v) => v === undefined || v === '' ? undefined : v === 'true' || v === true, z.boolean().default(true)),
 });
+
+/** A linked account must be an active member of the office. */
+async function checkLinked(officeId: string, userId: string | undefined) {
+  if (!userId) return null;
+  const members = await officeMembers(officeId);
+  if (!members.some((m) => m.id === userId)) throw badRequest('The linked account must be a current member of this office.');
+  return userId;
+}
 
 function checkTerm(input: { term_start?: string; term_end?: string }) {
   if (input.term_start && input.term_end && input.term_end < input.term_start) {
@@ -68,12 +80,12 @@ officialsRouter.get('/manage/offices/:officeId/positions', async (req, res) => {
   const rows = check(
     await db
       .from('official_positions')
-      .select('id, office_id, user_id, display_name, position_title, committee, photo_path, sort_order, term_start, term_end')
+      .select('id, office_id, user_id, contact_enabled, display_name, position_title, committee, photo_path, sort_order, term_start, term_end')
       .eq('office_id', officeId)
       .order('sort_order')
       .order('display_name'),
   ) as PositionRow[];
-  res.json(rows.map(present));
+  res.json({ positions: rows.map(present), members: await officeMembers(officeId) });
 });
 
 officialsRouter.post(
@@ -84,12 +96,14 @@ officialsRouter.post(
     assertManager(req, officeId);
     const { remove_photo: _r, ...input } = parse(positionSchema, req.body);
     checkTerm(input);
+    const user_id = await checkLinked(officeId, input.user_id);
     const photo_path = await uploadPhoto(officeId, req.file);
     const row = check(
       await db
         .from('official_positions')
         .insert({
           ...input,
+          user_id,
           term_start: input.term_start ?? null,
           term_end: input.term_end ?? null,
           office_id: officeId,
@@ -112,13 +126,14 @@ officialsRouter.patch('/manage/positions/:id', officialPhotoUpload.single('photo
 
   const { remove_photo, ...input } = parse(positionSchema, req.body);
   checkTerm(input);
+  const user_id = await checkLinked(existing.office_id, input.user_id);
   const newPhoto = await uploadPhoto(existing.office_id, req.file);
   const photo_path = newPhoto ?? (remove_photo === 'true' ? null : existing.photo_path);
 
   const row = check(
     await db
       .from('official_positions')
-      .update({ ...input, term_start: input.term_start ?? null, term_end: input.term_end ?? null, photo_path })
+      .update({ ...input, user_id, term_start: input.term_start ?? null, term_end: input.term_end ?? null, photo_path })
       .eq('id', id)
       .select('*')
       .single(),

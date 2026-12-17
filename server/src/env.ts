@@ -14,5 +14,7 @@ export const env = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  // Shared secret for the scheduled daily job (POST /api/jobs/daily). Empty = only the Super Admin can run it.
+  jobSecret: process.env.JOB_SECRET ?? '',
   isProduction: process.env.NODE_ENV === 'production',
 };

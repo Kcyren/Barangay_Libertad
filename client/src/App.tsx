@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './context/AuthContext';
 import { Layout } from './components/Layout';
@@ -6,28 +7,56 @@ import { ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from './
 import { OnboardingPage } from './pages/OnboardingPage';
 import { HomePage } from './pages/HomePage';
 import { OfficialsPage } from './pages/OfficialsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { PrivacyPage, RulesPage } from './pages/InfoPages';
-import { DashboardPage } from './pages/admin/DashboardPage';
-import { VerificationsPage } from './pages/admin/VerificationsPage';
-import { OfficialsManagePage } from './pages/admin/OfficialsManagePage';
-import { UsersPage } from './pages/admin/UsersPage';
-import { ProgramsPage } from './pages/admin/ProgramsPage';
-import { BarangaySettingsPage } from './pages/admin/BarangaySettingsPage';
 import { PostPage } from './pages/PostPage';
-import { ChatsPage } from './pages/ChatsPage';
-import { ChatRoomPage } from './pages/ChatRoomPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { SearchPage } from './pages/SearchPage';
-import { CheckinPage } from './pages/CheckinPage';
-import { AlertsPage } from './pages/admin/AlertsPage';
-import { CalamityBoardPage } from './pages/admin/CalamityBoardPage';
-import { ReportsPage } from './pages/admin/ReportsPage';
-import { AuditPage } from './pages/admin/AuditPage';
-import { PostEditorPage } from './pages/admin/PostEditorPage';
-import { PostsManagePage } from './pages/admin/PostsManagePage';
 import { useAuth } from './context/AuthContext';
 import { Spinner } from './components/ui';
+
+// Loaded when first opened, so the first visit on a slow connection stays light.
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const PrivacyPage = lazy(() => import('./pages/InfoPages').then((m) => ({ default: m.PrivacyPage })));
+const RulesPage = lazy(() => import('./pages/InfoPages').then((m) => ({ default: m.RulesPage })));
+const DashboardPage = lazy(() => import('./pages/admin/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const VerificationsPage = lazy(() => import('./pages/admin/VerificationsPage').then((m) => ({ default: m.VerificationsPage })));
+const OfficialsManagePage = lazy(() => import('./pages/admin/OfficialsManagePage').then((m) => ({ default: m.OfficialsManagePage })));
+const UsersPage = lazy(() => import('./pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })));
+const ProgramsPage = lazy(() => import('./pages/admin/ProgramsPage').then((m) => ({ default: m.ProgramsPage })));
+const BarangaySettingsPage = lazy(() => import('./pages/admin/BarangaySettingsPage').then((m) => ({ default: m.BarangaySettingsPage })));
+const ChatsPage = lazy(() => import('./pages/ChatsPage').then((m) => ({ default: m.ChatsPage })));
+const ChatRoomPage = lazy(() => import('./pages/ChatRoomPage').then((m) => ({ default: m.ChatRoomPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })));
+const CheckinPage = lazy(() => import('./pages/CheckinPage').then((m) => ({ default: m.CheckinPage })));
+const AlertsPage = lazy(() => import('./pages/admin/AlertsPage').then((m) => ({ default: m.AlertsPage })));
+const CalamityBoardPage = lazy(() => import('./pages/admin/CalamityBoardPage').then((m) => ({ default: m.CalamityBoardPage })));
+const ReportsPage = lazy(() => import('./pages/admin/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const AuditPage = lazy(() => import('./pages/admin/AuditPage').then((m) => ({ default: m.AuditPage })));
+const PostEditorPage = lazy(() => import('./pages/admin/PostEditorPage').then((m) => ({ default: m.PostEditorPage })));
+const PostsManagePage = lazy(() => import('./pages/admin/PostsManagePage').then((m) => ({ default: m.PostsManagePage })));
+const ServicesPage = lazy(() => import('./pages/services/ServicesPage').then((m) => ({ default: m.ServicesPage })));
+const MyRequestsPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.MyRequestsPage })));
+const RequestDetailPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.RequestDetailPage })));
+const RequestFormPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.RequestFormPage })));
+const VerifyPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.VerifyPage })));
+const MyReportsPage = lazy(() => import('./pages/services/ReportPages').then((m) => ({ default: m.MyReportsPage })));
+const ReportDetailPage = lazy(() => import('./pages/services/ReportPages').then((m) => ({ default: m.ReportDetailPage })));
+const ReportFormPage = lazy(() => import('./pages/services/ReportPages').then((m) => ({ default: m.ReportFormPage })));
+const ProgramDetailPage = lazy(() => import('./pages/services/ProgramPages').then((m) => ({ default: m.ProgramDetailPage })));
+const ProgramsListPage = lazy(() => import('./pages/services/ProgramPages').then((m) => ({ default: m.ProgramsListPage })));
+const ContactInboxPage = lazy(() => import('./pages/services/ContactPages').then((m) => ({ default: m.ContactInboxPage })));
+const ContactPage = lazy(() => import('./pages/services/ContactPages').then((m) => ({ default: m.ContactPage })));
+const ContactThreadPage = lazy(() => import('./pages/services/ContactPages').then((m) => ({ default: m.ContactThreadPage })));
+const HelpPage = lazy(() => import('./pages/services/HelpPage').then((m) => ({ default: m.HelpPage })));
+const RequestManagePage = lazy(() => import('./pages/admin/RequestAdminPages').then((m) => ({ default: m.RequestManagePage })));
+const RequestPrintPage = lazy(() => import('./pages/admin/RequestAdminPages').then((m) => ({ default: m.RequestPrintPage })));
+const RequestsQueuePage = lazy(() => import('./pages/admin/RequestAdminPages').then((m) => ({ default: m.RequestsQueuePage })));
+const RequestTypesPage = lazy(() => import('./pages/admin/RequestAdminPages').then((m) => ({ default: m.RequestTypesPage })));
+const DeskPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.DeskPage })));
+const ExportsPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ExportsPage })));
+const ProgramDeskPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ProgramDeskPage })));
+const ProgramsManagePage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ProgramsManagePage })));
+const ProtectionPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ProtectionPage })));
+const ResidentReportsQueuePage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.ResidentReportsQueuePage })));
+const StatsPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage })));
 
 /** Logged-out visitors see the landing page; signed-in users without a profile finish it first. */
 function Home() {
@@ -41,6 +70,7 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <Suspense fallback={<Spinner />}>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
@@ -52,6 +82,20 @@ export function App() {
             <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
             <Route path="checkin" element={<RequireAuth><CheckinPage /></RequireAuth>} />
             <Route path="calamity/:id" element={<RequireAuth><CalamityBoardPage /></RequireAuth>} />
+            <Route path="services" element={<RequireAuth><ServicesPage /></RequireAuth>} />
+            <Route path="services/request" element={<RequireAuth><RequestFormPage /></RequireAuth>} />
+            <Route path="services/request/:slug" element={<RequireAuth><RequestFormPage /></RequireAuth>} />
+            <Route path="requests" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
+            <Route path="requests/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
+            <Route path="verify/:code" element={<VerifyPage />} />
+            <Route path="reports" element={<RequireAuth><MyReportsPage /></RequireAuth>} />
+            <Route path="reports/new" element={<RequireAuth><ReportFormPage /></RequireAuth>} />
+            <Route path="reports/:id" element={<RequireAuth><ReportDetailPage /></RequireAuth>} />
+            <Route path="programs" element={<RequireAuth><ProgramsListPage /></RequireAuth>} />
+            <Route path="programs/:id" element={<RequireAuth><ProgramDetailPage /></RequireAuth>} />
+            <Route path="contact" element={<RequireAuth><ContactPage /></RequireAuth>} />
+            <Route path="contact/:id" element={<RequireAuth><ContactThreadPage /></RequireAuth>} />
+            <Route path="help" element={<HelpPage />} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="rules" element={<RulesPage />} />
             <Route path="login" element={<LoginPage />} />
@@ -70,11 +114,25 @@ export function App() {
             <Route path="admin/posts/:id/edit" element={<RequireAuth><RequireAnyAdmin><PostEditorPage key="edit" /></RequireAnyAdmin></RequireAuth>} />
             <Route path="admin/alerts" element={<RequireAuth><RequireRole roles={['barangay_admin']}><AlertsPage /></RequireRole></RequireAuth>} />
             <Route path="admin/reports" element={<RequireAuth><ReportsPage /></RequireAuth>} />
+            <Route path="admin/requests" element={<RequireAuth><RequireAnyAdmin><RequestsQueuePage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/requests/:id" element={<RequireAuth><RequireAnyAdmin><RequestManagePage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/requests/:id/print" element={<RequireAuth><RequireAnyAdmin><RequestPrintPage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/request-types" element={<RequireAuth><RequireRole roles={['barangay_admin']}><RequestTypesPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/resident-reports" element={<RequireAuth><ResidentReportsQueuePage /></RequireAuth>} />
+            <Route path="admin/resident-reports/:id" element={<RequireAuth><ReportDetailPage /></RequireAuth>} />
+            <Route path="admin/distributions" element={<RequireAuth><RequireAnyAdmin><ProgramsManagePage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/distributions/:id" element={<RequireAuth><RequireAnyAdmin><ProgramDeskPage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/inbox" element={<RequireAuth><ContactInboxPage /></RequireAuth>} />
+            <Route path="admin/protection" element={<RequireAuth><RequireRole roles={['vawc_desk']}><ProtectionPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/desk" element={<RequireAuth><DeskPage /></RequireAuth>} />
+            <Route path="admin/stats" element={<RequireAuth><RequireAnyAdmin><StatsPage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/exports" element={<RequireAuth><RequireRole roles={['barangay_admin']}><ExportsPage /></RequireRole></RequireAuth>} />
             <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
             <Route path="admin/settings" element={<RequireAuth><RequireRole roles={['super_admin']}><BarangaySettingsPage /></RequireRole></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );

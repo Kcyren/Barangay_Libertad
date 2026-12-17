@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../lib/api';
 import { supabase } from '../lib/supabase';
@@ -186,6 +186,57 @@ function MyDetails() {
   );
 }
 
+/** Officials listed in the directory: office hours, Contact on/off, automatic reply. */
+function AvailabilitySettings() {
+  const { me } = useAuth();
+  const [data, setData] = useState<{ office_hours: string; contact_enabled: boolean; auto_reply_text: string } | null>(null);
+  const [listed, setListed] = useState(false);
+  const [msg, setMsg] = useState('');
+  const isOfficial = (me?.memberOffices.length ?? 0) > 0;
+  useEffect(() => {
+    if (!isOfficial) return;
+    api<{ availability: { office_hours: string | null; contact_enabled: boolean; auto_reply_text: string | null }; positions: unknown[] }>('/me/availability')
+      .then((d) => {
+        setListed(d.positions.length > 0);
+        setData({ office_hours: d.availability.office_hours ?? '', contact_enabled: d.availability.contact_enabled, auto_reply_text: d.availability.auto_reply_text ?? '' });
+      })
+      .catch(() => undefined);
+  }, [isOfficial]);
+  if (!isOfficial || !data || !listed) return null;
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api('/me/availability', { method: 'PUT', json: data });
+      setMsg('Saved.');
+    } catch (err) {
+      setMsg(errorMessage(err));
+    }
+  }
+  return (
+    <section id="availability" className="card space-y-3" aria-labelledby="avail">
+      <h2 id="avail" className="text-lg font-semibold">My availability (Contact an official)</h2>
+      <form onSubmit={save} className="space-y-3">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" className="h-5 w-5" checked={data.contact_enabled} onChange={(e) => setData({ ...data, contact_enabled: e.target.checked })} />
+          Accept messages from residents (when off, your office admin answers instead)
+        </label>
+        <div>
+          <label htmlFor="av-hours" className="field-label">When I usually answer</label>
+          <input id="av-hours" maxLength={200} className="field-input" placeholder="Weekdays 8 AM to 5 PM" value={data.office_hours} onChange={(e) => setData({ ...data, office_hours: e.target.value })} />
+        </div>
+        <div>
+          <label htmlFor="av-auto" className="field-label">Automatic reply (optional)</label>
+          <textarea id="av-auto" rows={2} maxLength={500} className="field-input" placeholder="Thank you. I will reply during office hours." value={data.auto_reply_text} onChange={(e) => setData({ ...data, auto_reply_text: e.target.value })} />
+        </div>
+        <div className="flex items-center gap-3">
+          <button className="btn-secondary">Save</button>
+          <span role="status" className="text-sm text-muted">{msg}</span>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export function SettingsPage() {
   return (
     <div className="space-y-5">
@@ -193,6 +244,7 @@ export function SettingsPage() {
       <AccessibilitySettings />
       <MyDetails />
       <ParentSettings />
+      <AvailabilitySettings />
       <PasswordSettings />
     </div>
   );

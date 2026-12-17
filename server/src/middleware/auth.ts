@@ -3,7 +3,7 @@ import { db } from '../supabase.js';
 import { check, forbidden, unauthorized } from '../lib/errors.js';
 import { todayIso } from '../lib/age.js';
 
-export type RoleName = 'super_admin' | 'barangay_admin' | 'sk_admin' | 'health_admin' | 'tanod_admin';
+export type RoleName = 'super_admin' | 'barangay_admin' | 'sk_admin' | 'health_admin' | 'tanod_admin' | 'vawc_desk';
 export const ADMIN_ROLES: RoleName[] = ['super_admin', 'barangay_admin', 'sk_admin', 'health_admin', 'tanod_admin'];
 
 export interface Profile {
@@ -102,6 +102,11 @@ export function requireProfile(req: Request, _res: Response, next: NextFunction)
 export function hasRole(req: Request, ...roles: RoleName[]): boolean {
   const mine = req.auth?.roles ?? [];
   return mine.includes('super_admin') || roles.some((r) => mine.includes(r));
+}
+
+/** Strict: only people who actually hold the role (no Super Admin pass). Used for the VAWC desk. */
+export function holdsRole(req: Request, role: RoleName): boolean {
+  return req.auth?.roles.includes(role) ?? false;
 }
 
 /** Allows the listed roles. The Super Admin always passes. */

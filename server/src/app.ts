@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import { env } from './env.js';
 import { HttpError } from './lib/errors.js';
@@ -14,6 +14,12 @@ import { chatsRouter } from './routes/chats.js';
 import { reportsRouter } from './routes/reports.js';
 import { alertsRouter } from './routes/alerts.js';
 import { searchRouter } from './routes/search.js';
+import { requestsRouter } from './routes/requests.js';
+import { residentReportsRouter } from './routes/residentReports.js';
+import { programsRouter } from './routes/programs.js';
+import { contactRouter } from './routes/contact.js';
+import { protectionRouter } from './routes/protection.js';
+import { operationsRouter } from './routes/operations.js';
 
 export function createApp() {
   const app = express();
@@ -29,7 +35,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
-  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter, chatsRouter, reportsRouter, alertsRouter, searchRouter);
+  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter, chatsRouter, reportsRouter, alertsRouter, searchRouter, requestsRouter, residentReportsRouter, programsRouter, contactRouter, protectionRouter, operationsRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });

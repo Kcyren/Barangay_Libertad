@@ -6,7 +6,7 @@ import { inTerm } from '../lib/terms.js';
 export const publicRouter = Router();
 
 const PUBLIC_SETTINGS =
-  'barangay_name, municipality, province, logo_url, punong_barangay_name, office_hotline, office_hours, min_signup_age, minor_signup_age, privacy_notice_version, community_rules_version, youth_min_age, youth_max_age, senior_age';
+  'barangay_name, municipality, province, logo_url, punong_barangay_name, office_hotline, office_hours, min_signup_age, minor_signup_age, privacy_notice_version, community_rules_version, youth_min_age, youth_max_age, senior_age, hotlines';
 
 /** Data every screen needs, including the sign-up form. */
 publicRouter.get('/public/bootstrap', async (_req, res) => {
@@ -27,7 +27,7 @@ publicRouter.get('/officials', async (_req, res) => {
     db.from('offices').select('id, name, slug, description, hotline, office_hours').order('sort_order'),
     db
       .from('official_positions')
-      .select('id, office_id, display_name, position_title, committee, photo_path, sort_order, term_start, term_end')
+      .select('id, office_id, user_id, contact_enabled, display_name, position_title, committee, photo_path, sort_order, term_start, term_end')
       .order('sort_order')
       .order('display_name'),
   ]);
@@ -44,7 +44,12 @@ publicRouter.get('/officials', async (_req, res) => {
       ...office,
       officials: list
         .filter((p) => p.office_id === office.id)
-        .map(({ photo_path, office_id: _o, ...rest }) => ({ ...rest, photo_url: publicPhotoUrl(photo_path) })),
+        // The linked account stays hidden; only whether Contact is offered.
+        .map(({ photo_path, office_id: _o, user_id, contact_enabled, ...rest }) => ({
+          ...rest,
+          photo_url: publicPhotoUrl(photo_path),
+          can_contact: !!user_id && contact_enabled === true,
+        })),
     })),
   });
 });

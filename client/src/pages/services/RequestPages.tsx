@@ -1,0 +1,453 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { api, errorMessage } from '../../lib/api';
+import { formatDate, formatDateTime } from '../../lib/age';
+import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { AssistedBanner, Field, peso, QrImage, ServiceStatus, Timeline, useAssisted, type TimelineItem } from '../../components/services';
+
+export type FormFieldDef = { key: string; label: string; type: 'text' | 'textarea' | 'number' | 'date' | 'select'; options?: string[]; required?: boolean };
+export type RequestTypeInfo = {
+  id: string;
+  slug: string;
+  name: string;
+  category: 'certificate' | 'permit' | 'dispute' | 'service';
+  description: string | null;
+  form_fields: FormFieldDef[];
+  purposes: string[];
+  requires_pickup: boolean;
+  validity_days: number | null;
+  is_private: boolean;
+  fee: number;
+  exemptions: { id: string; name: string; proof_required: boolean; proof_hint: string | null }[];
+  what_to_bring: string[];
+};
+export type RequestItem = {
+  id: string;
+  request_number: string;
+  type: { id: string; slug: string; name: string; requires_pickup: boolean } | null;
+  status: string;
+  raw_status: string;
+  purposes: string[];
+  other_purpose: string | null;
+  form_data: Record<string, string>;
+  preferred_pickup_date: string | null;
+  exemption: { name: string; status: string } | null;
+  fee: number | null;
+  fee_locked: boolean;
+  or_number: string | null;
+  review_note: string | null;
+  issued_date: string | null;
+  valid_until: string | null;
+  verification_code: string | null;
+  released_at: string | null;
+  created_at: string;
+  is_void: boolean;
+  assisted: boolean;
+  resident_name?: string | null;
+  purok?: string | null;
+  internal_note?: string | null;
+  can_handle?: boolean;
+};
+
+const CATEGORY_TITLES: Record<string, string> = {
+  certificate: 'Certificates',
+  permit: 'Permits and clearances',
+  dispute: 'Disputes and records',
+  service: 'Services',
+};
+
+// Drafts keep only form answers, never uploads, IDs or private details.
+const draftKey = (slug: string) => `brgy:draft:request:${slug}`;
+
+export function RequestFormPage() {
+  const { slug } = useParams();
+  const [params] = useSearchParams();
+  const assisted = useAssisted();
+  const navigate = useNavigate();
+  const [types, setTypes] = useState<RequestTypeInfo[] | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api<RequestTypeInfo[]>('/request-types').then(setTypes).catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  const keep = assisted ? `?for=${assisted.id}&name=${encodeURIComponent(assisted.name)}` : '';
+  if (error) return <Alert tone="danger">{error}</Alert>;
+  if (!types) return <Spinner />;
+
+  const type = types.find((t) => t.slug === slug);
+  if (!slug || !type) {
+    const groups = Object.keys(CATEGORY_TITLES).map((c) => ({ c, list: types.filter((t) => t.category === c) })).filter((g) => g.list.length);
+    return (
+      <div>
+        {assisted && <AssistedBanner name={assisted.name} />}
+        <PageHeader title="Request a document or service" subtitle="Pick what you need. You will see the fee and what to bring before you send." />
+        <div className="space-y-6">
+          {groups.map((g) => (
+            <section key={g.c}>
+              <h2 className="mb-2 text-lg font-semibold">{CATEGORY_TITLES[g.c]}</h2>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {g.list.map((t) => (
+                  <li key={t.id}>
+                    <Link to={`/services/request/${t.slug}${keep}`} className="card block h-full hover:bg-brand-soft">
+                      <p className="font-semibold">{t.name}</p>
+                      {t.description && <p className="mt-1 text-sm text-muted">{t.description}</p>}
+                      <p className="mt-2 text-sm">{t.fee > 0 ? `Fee: ${peso(t.fee)}` : 'No fee'}{t.requires_pickup ? ' · Pick up at the hall' : ''}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return <RequestForm type={type} assistedFor={assisted} replaces={params.get('replaces')} onDone={(id) => navigate(`/requests/${id}`)} />;
+}
+
+function RequestForm({ type, assistedFor, replaces, onDone }: { type: RequestTypeInfo; assistedFor: { id: string; name: string } | null; replaces: string | null; onDone: (id: string) => void }) {
+  const saved = useMemo(() => {
+    if (assistedFor || type.is_private) return null;
+    try {
+      return JSON.parse(localStorage.getItem(draftKey(type.slug)) ?? 'null') as { form: Record<string, string>; purposes: string[]; other: string } | null;
+    } catch {
+      return null;
+    }
+  }, [type.slug, type.is_private, assistedFor]);
+  const [form, setForm] = useState<Record<string, string>>(saved?.form ?? {});
+  const [purposes, setPurposes] = useState<string[]>(saved?.purposes ?? []);
+  const [other, setOther] = useState(saved?.other ?? '');
+  const [pickupDate, setPickupDate] = useState('');
+  const [exemption, setExemption] = useState('');
+  const [proof, setProof] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (assistedFor || type.is_private) return;
+    localStorage.setItem(draftKey(type.slug), JSON.stringify({ form, purposes, other }));
+  }, [form, purposes, other, type.slug, type.is_private, assistedFor]);
+
+  const ex = type.exemptions.find((e) => e.id === exemption);
+  const fee = ex ? 0 : type.fee;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const data = new FormData();
+    data.set('request_type_id', type.id);
+    data.set('form_data', JSON.stringify(form));
+    data.set('purposes', JSON.stringify(purposes));
+    data.set('other_purpose', other);
+    data.set('preferred_pickup_date', pickupDate);
+    data.set('exemption_type_id', exemption);
+    if (assistedFor) data.set('for_user_id', assistedFor.id);
+    if (replaces) data.set('replaces_request_id', replaces);
+    if (exemption && proof) data.set('exemption_proof', proof);
+    try {
+      const created = await api<{ id: string }>('/requests', { method: 'POST', form: data });
+      localStorage.removeItem(draftKey(type.slug));
+      onDone(created.id);
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      {assistedFor && <AssistedBanner name={assistedFor.name} />}
+      <PageHeader title={type.name} subtitle={type.description ?? undefined} />
+      {type.is_private && <Alert tone="info">Only the Barangay Secretary and Punong Barangay see this request. Your answers are not saved on this device.</Alert>}
+      {replaces && <Alert tone="info">This replaces an earlier document. The old one will show as replaced when checked.</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      {type.form_fields.length > 0 && (
+        <div className="card grid gap-4 sm:grid-cols-2">
+          {type.form_fields.map((f) => {
+            const id = `ff-${f.key}`;
+            const value = form[f.key] ?? '';
+            const set = (v: string) => setForm((x) => ({ ...x, [f.key]: v }));
+            const label = `${f.label}${f.required ? '' : ' (optional)'}`;
+            return (
+              <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
+                <Field id={id} label={label}>
+                  {f.type === 'textarea' ? (
+                    <textarea id={id} rows={4} required={f.required} maxLength={2000} className="field-input" value={value} onChange={(e) => set(e.target.value)} />
+                  ) : f.type === 'select' ? (
+                    <select id={id} required={f.required} className="field-input" value={value} onChange={(e) => set(e.target.value)}>
+                      <option value="">Choose…</option>
+                      {f.options?.map((o) => <option key={o}>{o}</option>)}
+                    </select>
+                  ) : (
+                    <input id={id} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} step="any" required={f.required} maxLength={200} className="field-input" value={value} onChange={(e) => set(e.target.value)} />
+                  )}
+                </Field>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {type.purposes.length > 0 && (
+        <fieldset className="card">
+          <legend className="px-1 font-semibold">Purpose (choose one or more)</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {type.purposes.map((p) => (
+              <label key={p} className="flex min-h-11 items-center gap-2">
+                <input type="checkbox" className="h-5 w-5" checked={purposes.includes(p)} onChange={(e) => setPurposes((x) => (e.target.checked ? [...x, p] : x.filter((y) => y !== p)))} />
+                {p}
+              </label>
+            ))}
+          </div>
+          <div className="mt-3">
+            <Field id="other-purpose" label="Other purpose (optional)">
+              <input id="other-purpose" maxLength={200} className="field-input" value={other} onChange={(e) => setOther(e.target.value)} />
+            </Field>
+          </div>
+        </fieldset>
+      )}
+
+      <div className="card space-y-4">
+        {type.requires_pickup && (
+          <Field id="pickup" label="Preferred pickup date (optional)" hint="The office tells you when it is ready.">
+            <input id="pickup" type="date" min={today} className="field-input max-w-xs" value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} />
+          </Field>
+        )}
+        {type.exemptions.length > 0 && (
+          <Field id="exemption" label="Fee exemption (optional)">
+            <select id="exemption" className="field-input max-w-sm" value={exemption} onChange={(e) => setExemption(e.target.value)}>
+              <option value="">None</option>
+              {type.exemptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </Field>
+        )}
+        {ex && (
+          <Field id="proof" label={`Proof for ${ex.name}${ex.proof_required ? '' : ' (optional)'}`} hint={ex.proof_hint ?? 'Photo or PDF, up to 10 MB. Bring the original at pickup.'}>
+            <input id="proof" type="file" accept="image/*,application/pdf" required={ex.proof_required} className="field-input" onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
+          </Field>
+        )}
+        <p className="text-lg">
+          <span className="font-semibold">Fee:</span> {fee > 0 ? `${peso(fee)}, paid at the barangay hall` : ex ? 'No fee if your exemption is approved' : 'No fee'}
+        </p>
+        {type.what_to_bring.length > 0 && (
+          <div>
+            <p className="font-semibold">What to bring at pickup</p>
+            <ul className="ml-5 list-disc text-sm">{type.what_to_bring.map((w) => <li key={w}>{w}</li>)}</ul>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <button className="btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send request'}</button>
+        <Link to="/services/request" className="btn-secondary">Back</Link>
+      </div>
+    </form>
+  );
+}
+
+export function MyRequestsPage() {
+  const [list, setList] = useState<RequestItem[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api<RequestItem[]>('/requests').then(setList).catch((e) => setError(errorMessage(e)));
+  }, []);
+  return (
+    <div>
+      <PageHeader title="My requests" actions={<Link to="/services/request" className="btn-primary">New request</Link>} />
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!list && !error && <Spinner />}
+      {list && list.length === 0 && <p className="text-muted">No requests yet.</p>}
+      {list && list.length > 0 && (
+        <ul className="space-y-3">
+          {list.map((r) => (
+            <li key={r.id}>
+              <Link to={`/requests/${r.id}`} className="card flex flex-wrap items-center justify-between gap-2 hover:bg-brand-soft">
+                <div>
+                  <p className="font-semibold">{r.type?.name}</p>
+                  <p className="text-sm text-muted">{r.request_number} · {formatDate(r.created_at)}</p>
+                </div>
+                <ServiceStatus status={r.status} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type Detail = { request: RequestItem; events: TimelineItem[]; what_to_bring: string[]; type: { name: string; form_fields: FormFieldDef[]; purposes: string[] } };
+
+export function RequestDetailPage() {
+  const { id } = useParams();
+  const [data, setData] = useState<Detail | null>(null);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const load = useCallback(() => {
+    api<Detail>(`/requests/${id}`).then(setData).catch((e) => setError(errorMessage(e)));
+  }, [id]);
+  useEffect(load, [load]);
+
+  async function cancel() {
+    if (!window.confirm('Cancel this request?')) return;
+    try {
+      await api(`/requests/${id}/cancel`, { method: 'POST' });
+      load();
+    } catch (err) {
+      setMsg(errorMessage(err));
+    }
+  }
+
+  if (error) return <Alert tone="danger">{error}</Alert>;
+  if (!data) return <Spinner />;
+  const r = data.request;
+  const verifyUrl = r.verification_code ? `${window.location.origin}/verify/${r.verification_code}` : null;
+  return (
+    <div className="space-y-5">
+      <PageHeader title={r.type?.name ?? 'Request'} subtitle={`Request ${r.request_number} · sent ${formatDateTime(r.created_at)}`} actions={<ServiceStatus status={r.status} />} />
+      {msg && <Alert tone="danger">{msg}</Alert>}
+      {r.status === 'returned' && (
+        <Alert tone="warn" title="Please fix your request">
+          <p>{r.review_note}</p>
+          <ResubmitForm item={r} type={data.type} onDone={load} />
+        </Alert>
+      )}
+      {r.status === 'denied' && <Alert tone="danger" title="Denied">{r.review_note}</Alert>}
+
+      {r.status === 'ready' && (
+        <div className="card space-y-3 border-ok/50">
+          <h2 className="text-lg font-semibold text-ok">Ready for pickup: claim stub</h2>
+          <div className="flex flex-wrap items-center gap-5">
+            <QrImage value={r.request_number} label={`QR code for request ${r.request_number}`} />
+            <div>
+              <p className="text-2xl font-bold tracking-wider">{r.request_number}</p>
+              <p>Show this at the barangay hall.</p>
+              <p className="mt-2"><span className="font-semibold">Fee:</span> {r.fee && r.fee > 0 ? `${peso(r.fee)}, paid at the hall` : 'No fee due'}</p>
+            </div>
+          </div>
+          {data.what_to_bring.length > 0 && (
+            <div>
+              <p className="font-semibold">Bring</p>
+              <ul className="ml-5 list-disc">{data.what_to_bring.map((w) => <li key={w}>{w}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(r.status === 'released' || r.status === 'expired') && (
+        <div className="card space-y-2">
+          <p><span className="font-semibold">Released:</span> {formatDateTime(r.released_at)}</p>
+          {r.valid_until && <p><span className="font-semibold">Valid until:</span> {formatDate(r.valid_until)}</p>}
+          {verifyUrl && <p className="text-sm text-muted">Anyone can check it is genuine by scanning the QR code on the document.</p>}
+          <div className="flex flex-wrap gap-2">
+            {r.type && <Link to={`/services/request/${r.type.slug}`} className="btn-secondary">Request again</Link>}
+            {r.type && <Link to={`/services/request/${r.type.slug}?replaces=${r.id}`} className="btn-secondary">Lost it? Request a replacement</Link>}
+          </div>
+        </div>
+      )}
+
+      <div className="card space-y-2">
+        <h2 className="text-lg font-semibold">Details</h2>
+        {data.type.form_fields.map((f) => r.form_data[f.key] && <p key={f.key}><span className="font-semibold">{f.label}:</span> {r.form_data[f.key]}</p>)}
+        {(r.purposes.length > 0 || r.other_purpose) && <p><span className="font-semibold">Purpose:</span> {[...r.purposes, r.other_purpose].filter(Boolean).join(', ')}</p>}
+        {r.exemption && <p><span className="font-semibold">Exemption:</span> {r.exemption.name} ({r.exemption.status === 'claimed' ? 'being checked' : r.exemption.status})</p>}
+        <p><span className="font-semibold">Fee:</span> {r.fee && r.fee > 0 ? peso(r.fee) : 'None'}{r.fee_locked ? '' : ' (final amount set on approval)'}</p>
+        {r.assisted && <p className="text-sm text-muted">Filed at the barangay hall with staff help.</p>}
+      </div>
+
+      <section>
+        <h2 className="mb-2 text-lg font-semibold">Timeline</h2>
+        <Timeline items={data.events} />
+      </section>
+      {['submitted', 'under_review', 'returned'].includes(r.raw_status) && (
+        <button className="btn-secondary text-danger" onClick={cancel}>Cancel request</button>
+      )}
+    </div>
+  );
+}
+
+function ResubmitForm({ item, type, onDone }: { item: RequestItem; type: Detail['type']; onDone: () => void }) {
+  const [form, setForm] = useState<Record<string, string>>(item.form_data);
+  const [purposes, setPurposes] = useState(item.purposes);
+  const [other, setOther] = useState(item.other_purpose ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const data = new FormData();
+    data.set('form_data', JSON.stringify(form));
+    data.set('purposes', JSON.stringify(purposes));
+    data.set('other_purpose', other);
+    try {
+      await api(`/requests/${item.id}/resubmit`, { method: 'POST', form: data });
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-3 text-ink">
+      {error && <p className="text-danger">{error}</p>}
+      {type.form_fields.map((f) => (
+        <Field key={f.key} id={`rs-${f.key}`} label={f.label}>
+          {f.type === 'select' ? (
+            <select id={`rs-${f.key}`} className="field-input" value={form[f.key] ?? ''} onChange={(e) => setForm((x) => ({ ...x, [f.key]: e.target.value }))}>
+              <option value="">Choose…</option>
+              {f.options?.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          ) : (
+            <input id={`rs-${f.key}`} type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'} className="field-input" value={form[f.key] ?? ''} onChange={(e) => setForm((x) => ({ ...x, [f.key]: e.target.value }))} />
+          )}
+        </Field>
+      ))}
+      {type.purposes.length > 0 && (
+        <div className="flex flex-wrap gap-3">
+          {type.purposes.map((p) => (
+            <label key={p} className="flex items-center gap-2">
+              <input type="checkbox" checked={purposes.includes(p)} onChange={(e) => setPurposes((x) => (e.target.checked ? [...x, p] : x.filter((y) => y !== p)))} />
+              {p}
+            </label>
+          ))}
+          <input aria-label="Other purpose" placeholder="Other purpose" className="field-input" value={other} onChange={(e) => setOther(e.target.value)} />
+        </div>
+      )}
+      <button className="btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send again'}</button>
+    </form>
+  );
+}
+
+type VerifyResult = { request_number: string; document: string; name: string; issued_date: string | null; valid_until: string | null; state: 'valid' | 'expired' | 'void' | 'not_released' };
+
+/** Public page the QR code on a printed document opens. */
+export function VerifyPage() {
+  const { code } = useParams();
+  const [data, setData] = useState<VerifyResult | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api<VerifyResult>(`/verify/${code}`).then(setData).catch((e) => setError(errorMessage(e)));
+  }, [code]);
+  if (error) return <Alert tone="danger" title="Not found">{error} If you were given this document, ask the barangay hall to confirm it.</Alert>;
+  if (!data) return <Spinner />;
+  const tone = data.state === 'valid' ? 'ok' : data.state === 'expired' ? 'warn' : 'danger';
+  const text = { valid: 'Valid: issued by the barangay', expired: 'Expired', void: 'Void or replaced: do not accept', not_released: 'Not yet released' }[data.state];
+  return (
+    <div className="mx-auto max-w-md space-y-4">
+      <PageHeader title="Document check" />
+      <Alert tone={tone} title={text} />
+      <div className="card space-y-1">
+        <p><span className="font-semibold">Document:</span> {data.document}</p>
+        <p><span className="font-semibold">Issued to:</span> {data.name}</p>
+        <p><span className="font-semibold">Number:</span> {data.request_number}</p>
+        {data.issued_date && <p><span className="font-semibold">Issued:</span> {formatDate(data.issued_date)}</p>}
+        {data.valid_until && <p><span className="font-semibold">Valid until:</span> {formatDate(data.valid_until)}</p>}
+      </div>
+      <p className="text-sm text-muted">This page shows only what is needed to confirm the document. Compare the name with a valid ID.</p>
+    </div>
+  );
+}

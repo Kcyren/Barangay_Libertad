@@ -1,5 +1,5 @@
 import { Router, type Request } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { db } from '../supabase.js';
 import { canManageOffice, hasRole, requireAuth, requireProfile } from '../middleware/auth.js';

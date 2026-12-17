@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../lib/api';
 import type { Official, OfficeRef } from '../lib/types';
 import { Alert, Avatar, PageHeader, Spinner } from '../components/ui';
@@ -11,6 +13,8 @@ type Office = OfficeRef & {
 };
 
 export function OfficialsPage() {
+  const { me } = useAuth();
+  const verified = me?.profile?.status === 'verified';
   const [offices, setOffices] = useState<Office[] | null>(null);
   const [active, setActive] = useState<string>('');
   const [error, setError] = useState('');
@@ -30,7 +34,7 @@ export function OfficialsPage() {
 
   return (
     <div>
-      <PageHeader title="Officials directory" subtitle="Know who to approach. Contact the office through its hotline or office hours." />
+      <PageHeader title="Officials directory" subtitle="Know who to approach. Message an official here, or contact the office through its hotline or office hours." />
       <div role="tablist" aria-label="Groups" className="mb-5 flex gap-2 overflow-x-auto pb-1">
         {offices.map((o) => (
           <button
@@ -60,6 +64,9 @@ export function OfficialsPage() {
               )}
             </div>
           )}
+          {verified && (
+            <p className="mb-4"><Link to={`/contact?office=${office.id}`} className="btn-secondary">Message the {office.name} office</Link></p>
+          )}
           {office.officials.length === 0 ? (
             <p className="text-muted">No officials listed yet.</p>
           ) : (
@@ -71,6 +78,9 @@ export function OfficialsPage() {
                     <p className="font-semibold">{p.display_name}</p>
                     <p className="text-brand">{p.position_title}</p>
                     {p.committee && <p className="text-sm text-muted">{p.committee}</p>}
+                    {verified && p.can_contact && (
+                      <Link to={`/contact?position=${p.id}&to=${encodeURIComponent(p.display_name)}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline">Contact</Link>
+                    )}
                   </div>
                 </li>
               ))}
