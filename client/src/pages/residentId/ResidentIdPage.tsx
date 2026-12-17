@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
@@ -8,7 +8,7 @@ import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { SignaturePad } from '../../components/SignaturePad';
 import { SAMPLE_CARD, type CardSettings } from '../../components/ResidentIdCard';
 import { checkIdPhoto, type PhotoCheck } from '../../lib/idPhoto';
-import { scanId, type IdKind, type ScannedFields } from '../../lib/idScan';
+import { readQr, readQrText, scanId, type IdKind, type ScanOutcome, type ScannedFields } from '../../lib/idScan';
 import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, samplePhotoDataUrl, type IdApplication } from './shared';
 
 type Form = {
@@ -168,7 +168,7 @@ export function ResidentIdPage() {
 function Steps() {
   const { t } = useLang();
   const steps = [
-    [t('Fill in the form', 'Punan ang form'), t('Or let your National ID / Voter\'s ID fill it in.', 'O hayaang punan ito ng iyong National ID / Voter\'s ID.')],
+    [t('Fill in the form', 'Punan ang form'), t('Or scan the QR code or text of any valid ID.', 'O i-scan ang QR code o nakasulat sa kahit anong valid ID.')],
     [t('Add your photo', 'Ilagay ang litrato'), t('Front-facing, plain white background.', 'Nakaharap, puting background.')],
     [t('Barangay review', 'Pagsusuri ng barangay'), t('Approved, or asked to fix a specific item.', 'Aaprubahan, o ipapaayos ang isang bahagi.')],
     [t('Claim at the hall', 'Kunin sa hall'), t('Bring a valid ID; your thumbmark is taken.', 'Magdala ng valid ID; kukunan ng thumbmark.')],
@@ -494,7 +494,7 @@ function ApplicationForm({ settings, existing, guest, track, onDone, onGuestDone
   return (
     <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1fr_380px]">
       <div className="space-y-5">
-        {!existing && <ScanCard onFill={(f, kind) => { setForm((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) })); setFilledFrom(kind); }} />}
+        {!existing && <ScanCard onFill={(f, kind) => { setForm((cur) => ({ ...cur, ...Object.fromEntries(Object.entries(f).filter(([k, v]) => v && k in EMPTY)) })); setFilledFrom(kind); }} />}
 
         {section(existing ? 1 : 2, t('Your details', 'Iyong detalye'), t('As written on your valid ID.', 'Ayon sa nakasulat sa iyong valid ID.'), (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -622,36 +622,176 @@ function ApplicationForm({ settings, existing, guest, track, onDone, onGuestDone
   );
 }
 
+/** IDs people commonly have. Any of them works; only the National ID and Voter's ID are tracked separately for the reviewer. */
+const ID_TYPES: { key: string; en: string; kind: IdKind; qr: boolean }[] = [
+  { key: 'national_id', en: 'National ID (PhilSys) or ePhilID', kind: 'national_id', qr: true },
+  { key: 'voters_id', en: "Voter's ID or Voter's Certificate", kind: 'voters_id', qr: false },
+  { key: 'drivers_license', en: "Driver's License", kind: 'other_id', qr: true },
+  { key: 'umid', en: 'UMID / SSS ID', kind: 'other_id', qr: false },
+  { key: 'philhealth', en: 'PhilHealth ID', kind: 'other_id', qr: false },
+  { key: 'postal', en: 'Postal ID', kind: 'other_id', qr: true },
+  { key: 'passport', en: 'Passport', kind: 'other_id', qr: false },
+  { key: 'prc', en: 'PRC ID', kind: 'other_id', qr: false },
+  { key: 'tin', en: 'TIN ID', kind: 'other_id', qr: false },
+  { key: 'senior', en: 'Senior Citizen ID', kind: 'other_id', qr: false },
+  { key: 'pwd', en: 'PWD ID', kind: 'other_id', qr: false },
+  { key: 'pagibig', en: 'Pag-IBIG ID', kind: 'other_id', qr: false },
+  { key: 'school', en: 'School or company ID', kind: 'other_id', qr: false },
+  { key: 'other', en: 'Other government ID', kind: 'other_id', qr: false },
+];
+
+/** Live QR reading from the phone camera. Frames are read here and never sent anywhere. */
+function QrCamera({ onText, onClose }: { onText: (text: string) => void; onClose: () => void }) {
+  const { t } = useLang();
+  const video = useRef<HTMLVideoElement>(null);
+  const [error, setError] = useState('');
+  const found = useRef(onText);
+  found.current = onText;
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let stopped = false;
+    let timer = 0;
+    const canvas = document.createElement('canvas');
+    (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('no-camera');
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        if (stopped) return;
+        const v = video.current!;
+        v.srcObject = stream;
+        await v.play();
+        const Detector = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+        const detector = Detector ? new Detector({ formats: ['qr_code'] }) : null;
+        const { default: jsQR } = await import('jsqr');
+        const tick = async () => {
+          if (stopped) return;
+          try {
+            if (v.videoWidth) {
+              let text: string | null = null;
+              if (detector) text = (await detector.detect(v))[0]?.rawValue ?? null;
+              if (!text) {
+                const scale = Math.min(1, 960 / v.videoWidth);
+                canvas.width = Math.round(v.videoWidth * scale);
+                canvas.height = Math.round(v.videoHeight * scale);
+                const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+                ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+                const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                text = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' })?.data ?? null;
+              }
+              if (text) {
+                stopped = true;
+                navigator.vibrate?.(60);
+                found.current(text);
+                return;
+              }
+            }
+          } catch {
+            /* keep trying */
+          }
+          timer = window.setTimeout(tick, 250);
+        };
+        void tick();
+      } catch (e) {
+        const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+        setError(denied
+          ? t('Camera permission was blocked. Allow the camera for this site in your browser settings, or upload a picture of the QR code instead.', 'Naka-block ang camera. Payagan ang camera sa browser settings, o mag-upload na lang ng litrato ng QR code.')
+          : t('No camera found. Upload a picture of the QR code instead.', 'Walang camera. Mag-upload na lang ng litrato ng QR code.'));
+      }
+    })();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      stream?.getTracks().forEach((tr) => tr.stop());
+    };
+  }, [t]);
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line bg-black">
+      {error ? (
+        <p className="bg-surface p-4 text-sm text-danger">{error}</p>
+      ) : (
+        <div className="relative aspect-[4/3] w-full">
+          <video ref={video} playsInline muted className="h-full w-full object-cover" />
+          <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+            <div className="h-[58%] w-[58%] max-w-64 rounded-2xl border-4 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+          </div>
+          <p className="absolute inset-x-0 bottom-0 bg-black/55 px-3 py-2 text-center text-xs font-semibold text-white" aria-live="polite">
+            {t('Point the camera at the QR code on your ID. Hold still.', 'Itapat ang camera sa QR code ng ID. Huwag gumalaw.')}
+          </p>
+        </div>
+      )}
+      <button type="button" className="w-full bg-surface py-2.5 text-sm font-semibold text-brand" onClick={onClose}>{t('Close camera', 'Isara ang camera')}</button>
+    </div>
+  );
+}
+
 function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void }) {
   const { t } = useLang();
-  const [kind, setKind] = useState<IdKind>('national_id');
+  const [type, setType] = useState('national_id');
+  const [camera, setCamera] = useState(false);
   const [front, setFront] = useState<File | null>(null);
   const [back, setBack] = useState<File | null>(null);
   const [step, setStep] = useState('');
   const [busy, setBusy] = useState(false);
-  const [found, setFound] = useState<string[] | null>(null);
+  const [result, setResult] = useState<{ found: [string, string][]; skipped: string[]; via: 'qr' | 'text' } | null>(null);
   const [error, setError] = useState('');
+  const idType = ID_TYPES.find((x) => x.key === type) ?? ID_TYPES[0]!;
 
-  const LABELS: Record<string, string> = {
+  const LABELS: Record<keyof ScannedFields, string> = {
     last_name: t('Last name', 'Apelyido'), first_name: t('First name', 'Pangalan'), middle_name: t('Middle name', 'Gitnang pangalan'), suffix: 'Suffix',
     birthdate: t('Date of birth', 'Kapanganakan'), sex: t('Sex', 'Kasarian'), civil_status: 'Civil status', address: t('Address', 'Tirahan'),
+    blood_type: t('Blood type', 'Blood type'), weight: t('Weight', 'Timbang'), height: t('Height', 'Taas'), tin: 'TIN',
   };
 
-  const run = async () => {
+  const apply = (res: ScanOutcome) => {
+    if (res.linkOnly) {
+      setError(t('This QR code only has a web link, not your details. Use "Read the printed text" below instead.', 'Link lang ang laman ng QR code, wala ang iyong detalye. Gamitin ang "Basahin ang nakasulat" sa ibaba.'));
+      return;
+    }
+    const keys = (Object.keys(res.fields) as (keyof ScannedFields)[]).filter((k) => res.fields[k]);
+    if (!keys.length) {
+      setError(res.usedQr
+        ? t('The QR code was read, but it has no details we can use. Use "Read the printed text" below, or type them in.', 'Nabasa ang QR code pero walang magagamit na detalye. Gamitin ang "Basahin ang nakasulat" sa ibaba, o i-type.')
+        : t('We could not read the details. Try a brighter, straight picture, or type them in.', 'Hindi mabasa ang detalye. Subukan ang mas maliwanag at tuwid na litrato, o i-type na lang.'));
+      return;
+    }
+    onFill(res.fields, idType.kind);
+    setResult({ found: keys.map((k) => [LABELS[k], String(res.fields[k])]), skipped: res.skipped, via: res.usedQr ? 'qr' : 'text' });
+  };
+
+  const onQrText = useCallback((text: string) => {
+    setCamera(false);
     setError('');
-    setFound(null);
+    apply(readQrText(text));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, t]);
+
+  const qrFromPicture = async (file: File | undefined) => {
+    if (!file) return;
+    setError('');
+    setResult(null);
+    setBusy(true);
+    setStep(t('Looking for a QR code…', 'Hinahanap ang QR code…'));
+    try {
+      const text = await readQr(file);
+      if (!text) setError(t('No QR code found in that picture. Take it closer and straight, or use the camera.', 'Walang nakitang QR code. Kunan nang mas malapit at tuwid, o gamitin ang camera.'));
+      else apply(readQrText(text));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+      setStep('');
+    }
+  };
+
+  const readText = async () => {
+    setError('');
+    setResult(null);
     const files = [front, back].filter((f): f is File => !!f);
     if (!files.length) return setError(t('Add a picture of your ID first.', 'Maglagay muna ng litrato ng iyong ID.'));
     setBusy(true);
     try {
-      const res = await scanId(files, (msg, pct) => setStep(pct !== undefined ? `${t(msg, msg)} ${pct}%` : t(msg, msg)));
-      const keys = Object.keys(res.fields).filter((k) => res.fields[k as keyof ScannedFields]);
-      if (!keys.length) {
-        setError(t('We could not read the details. Try a brighter, straight picture, or type them in.', 'Hindi mabasa ang detalye. Subukan ang mas maliwanag at tuwid na litrato, o i-type na lang.'));
-      } else {
-        onFill(res.fields, kind);
-        setFound(keys.map((k) => LABELS[k] ?? k));
-      }
+      apply(await scanId(files, (msg, pct) => setStep(pct !== undefined ? `${t(msg, msg)} ${pct}%` : t(msg, msg))));
     } catch (e) {
       setError(t('The reader could not start. Check your internet and try again, or type your details.', 'Hindi nagsimula ang reader. Tingnan ang internet at subukan muli, o i-type ang detalye.') + ` (${errorMessage(e)})`);
     } finally {
@@ -661,7 +801,7 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
   };
 
   const pick = (label: string, file: File | null, setter: (f: File | null) => void) => (
-    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#c3cfd6] bg-white px-3 py-3 transition hover:border-brand hover:bg-brand-soft">
+    <label className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#c3cfd6] bg-white px-3 py-3 transition hover:border-brand hover:bg-brand-soft">
       <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-md bg-canvas text-[0.65rem] font-bold text-muted">
         {file ? <img src={URL.createObjectURL(file)} alt="" className="h-full w-full object-cover" /> : 'ID'}
       </span>
@@ -678,33 +818,69 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
       <div className="mb-4 flex items-start gap-3">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-extrabold text-brand">1</span>
         <div>
-          <h2 className="font-bold">{t('Fill it in faster with your ID', 'Punan nang mabilis gamit ang iyong ID')}</h2>
-          <p className="text-xs text-muted">{t('Take a picture of the front and back. Your ID pictures stay on your phone: they are read here and not uploaded.', 'Kunan ng litrato ang harap at likod. Mananatili sa iyong phone ang litrato ng ID: dito lang binabasa at hindi ina-upload.')}</p>
+          <h2 className="font-bold">{t('Fill it in faster with any valid ID', 'Punan nang mabilis gamit ang kahit anong valid ID')}</h2>
+          <p className="text-xs text-muted">{t('Scan the QR code or read the printed text. Your ID stays on your phone: it is read here and never uploaded. Only the details the Resident ID needs are copied.', 'I-scan ang QR code o basahin ang nakasulat. Mananatili sa phone ang ID: dito lang binabasa at hindi ina-upload. Ang kailangan lang ng Resident ID ang kokopyahin.')}</p>
         </div>
       </div>
-      <div className="mb-3 flex flex-wrap gap-2" role="radiogroup" aria-label={t('Type of ID', 'Uri ng ID')}>
-        {([['national_id', t('National ID (PhilSys)', 'National ID (PhilSys)')], ['voters_id', t('Voter\'s ID', 'Voter\'s ID')], ['other_id', t('Other ID', 'Ibang ID')]] as const).map(([k, l]) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`min-h-9 rounded-full border px-3 text-xs font-bold transition ${kind === k ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3c5463] hover:bg-brand-soft'}`}>
-            {l}
-          </button>
-        ))}
+
+      <div className="mb-4 max-w-sm">
+        <label htmlFor="scan-type" className="field-label">{t('Your ID', 'Iyong ID')}</label>
+        <select id="scan-type" className="field-input" value={type} onChange={(e) => { setType(e.target.value); setResult(null); setError(''); }}>
+          {ID_TYPES.map((x) => <option key={x.key} value={x.key}>{x.en}</option>)}
+        </select>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {pick(t('Front of ID', 'Harap ng ID'), front, setFront)}
-        {pick(kind === 'national_id' ? t('Back of ID (with QR code)', 'Likod ng ID (may QR code)') : t('Back of ID', 'Likod ng ID'), back, setBack)}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="min-w-0 rounded-xl bg-canvas p-4">
+          <p className="text-sm font-bold">{t('A. Scan the QR code', 'A. I-scan ang QR code')} {idType.qr && <span className="ml-1 rounded-full bg-ok-soft px-2 py-0.5 text-[0.68rem] font-bold text-ok">{t('fastest', 'pinakamabilis')}</span>}</p>
+          <p className="mb-3 text-xs text-muted">
+            {idType.qr
+              ? t('Usually on the back of the card. Exact, no typing mistakes.', 'Karaniwang nasa likod ng card. Eksakto, walang mali sa pag-type.')
+              : t('If your ID has a QR code with your details. Not all IDs do: if yours has none, use B.', 'Kung may QR code ang ID na may detalye mo. Hindi lahat mayroon: kung wala, gamitin ang B.')}
+          </p>
+          {camera ? (
+            <QrCamera onText={onQrText} onClose={() => setCamera(false)} />
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => { setError(''); setResult(null); setCamera(true); }}>{t('Open camera', 'Buksan ang camera')}</button>
+              <label className={`btn-secondary cursor-pointer ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+                {t('Upload QR picture', 'Mag-upload ng QR')}
+                <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void qrFromPicture(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0 rounded-xl bg-canvas p-4">
+          <p className="text-sm font-bold">{t('B. Read the printed text', 'B. Basahin ang nakasulat')}</p>
+          <p className="mb-3 text-xs text-muted">{t('For any ID. Take clear, straight pictures in good light.', 'Para sa kahit anong ID. Kumuha ng malinaw at tuwid na litrato sa maliwanag na lugar.')}</p>
+          <div className="grid gap-2">
+            {pick(t('Front of ID', 'Harap ng ID'), front, setFront)}
+            {pick(t('Back of ID (optional)', 'Likod ng ID (opsyonal)'), back, setBack)}
+          </div>
+          <button type="button" className="btn-secondary mt-3" onClick={readText} disabled={busy}>{busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}</button>
+        </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-secondary" onClick={run} disabled={busy}>{busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}</button>
-        {step && <span className="text-xs text-muted" aria-live="polite">{step}</span>}
-      </div>
-      {found && (
-        <div className="mt-3">
-          <Alert tone="ok" title={t('Filled in from your ID', 'Napunan mula sa iyong ID')}>
-            {found.join(', ')}. {t('Please check each one. The reader can mistake letters.', 'Pakisuri ang bawat isa. Puwedeng magkamali ang reader sa mga letra.')}
+
+      {step && <p className="mt-3 text-xs text-muted" aria-live="polite">{step}</p>}
+      {result && (
+        <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
+          <Alert tone="ok" title={result.via === 'qr' ? t('Filled in from the QR code', 'Napunan mula sa QR code') : t('Filled in from your ID', 'Napunan mula sa iyong ID')}>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+              {result.found.map(([k, v]) => <Fragment key={k}><dt className="text-muted">{k}</dt><dd className="font-semibold">{v}</dd></Fragment>)}
+            </dl>
+            <p className="mt-2 text-xs">{result.via === 'qr' ? t('Please check them below.', 'Pakisuri sa ibaba.') : t('Please check each one below. The reader can mistake letters.', 'Pakisuri ang bawat isa sa ibaba. Puwedeng magkamali ang reader sa mga letra.')}</p>
           </Alert>
+          {result.skipped.length > 0 && (
+            <div className="rounded-xl border border-line p-3 text-xs text-muted md:max-w-64">
+              <p className="mb-1 font-bold text-ink">{t('Not copied (not needed for the Resident ID)', 'Hindi kinopya (hindi kailangan sa Resident ID)')}</p>
+              <p>{result.skipped.join(', ')}</p>
+            </div>
+          )}
         </div>
       )}
       {error && <div className="mt-3"><Alert tone="warn">{error}</Alert></div>}
     </section>
   );
 }
+

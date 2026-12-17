@@ -1,11 +1,14 @@
 /**
- * Reads a National ID / Voter's ID on the resident's own device to fill in
- * the Resident ID form. The pictures are never uploaded.
+ * Reads any ID on the resident's own device to fill in the Resident ID form.
+ * Pictures and camera frames are never uploaded.
  *
- * 1. The PhilSys National ID has a QR code with the holder's details:
- *    read it first (exact, instant).
- * 2. Otherwise read the printed text (OCR) and look for the labels each ID
- *    uses. OCR can misread letters, so the resident always checks the result.
+ * 1. A QR code (National ID, ePhilID and some other IDs) holds the details
+ *    exactly: read it from the camera or a picture.
+ * 2. Otherwise read the printed text (OCR) and look for the labels IDs use.
+ *    OCR can misread letters, so the resident always checks the result.
+ *
+ * Only details the Resident ID form asks for are kept. Everything else on
+ * the card (card numbers, place of birth, issue dates ...) is left out.
  */
 
 export type IdKind = 'national_id' | 'voters_id' | 'other_id';
@@ -19,9 +22,15 @@ export type ScannedFields = {
   sex?: 'male' | 'female';
   civil_status?: string;
   address?: string;
+  blood_type?: string;
+  weight?: string;
+  height?: string;
+  tin?: string;
 };
 
-export type ScanResult = { fields: ScannedFields; usedQr: boolean };
+/** Details found on the card that the Resident ID does not need (shown, never copied). */
+export type ScanOutcome = { fields: ScannedFields; skipped: string[]; usedQr: boolean; linkOnly?: boolean };
+
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const SUFFIXES = ['JR', 'SR', 'II', 'III', 'IV', 'V'];
@@ -98,8 +107,42 @@ const KEYS: Record<keyof ScannedFields, string[]> = {
   birthdate: ['dob', 'dateofbirth', 'birthdate', 'birthday', 'bdate', 'bd'],
   sex: ['sex', 'gender', 's'],
   civil_status: ['civilstatus', 'maritalstatus'],
-  address: ['address', 'addr', 'permanentaddress', 'presentaddress'],
+  address: ['address', 'addr', 'permanentaddress', 'presentaddress', 'residence'],
+  blood_type: ['bloodtype', 'blood', 'bt'],
+  weight: ['weight', 'wt'],
+  height: ['height', 'ht'],
+  tin: ['tin', 'tinno', 'tinnumber', 'taxidentificationnumber'],
 };
+
+/** Plain names for card details we leave out. */
+const SKIP_LABEL: Record<string, string> = {
+  pcn: 'Card number (PCN)', psn: 'PhilSys number', idnumber: 'ID number', idno: 'ID number', licenseno: 'License number', licensenumber: 'License number',
+  pob: 'Place of birth', placeofbirth: 'Place of birth', doi: 'Date issued', dateissued: 'Date issued', dateofissue: 'Date issued', issued: 'Date issued',
+  expiry: 'Expiry date', expirydate: 'Expiry date', validuntil: 'Expiry date', nationality: 'Nationality', citizenship: 'Citizenship',
+  precinct: 'Precinct number', precinctno: 'Precinct number', vin: "Voter's number (VIN)", sss: 'SSS number', crn: 'CRN', philhealth: 'PhilHealth number',
+  photo: 'Photo', image: 'Photo', bf: 'Fingerprint data', signature: 'Signature', fingerprint: 'Fingerprint', alg: 'Security data', signaturedata: 'Security data', sig: 'Security data',
+  issuer: 'Issuer', i: 'Issuer', v: 'Version', version: 'Version', subject: 'Card data',
+};
+const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+function bloodOf(v: string): string | undefined {
+  const b = v.toUpperCase().replace(/\s+/g, '').replace('POSITIVE', '+').replace('NEGATIVE', '-').replace('POS', '+').replace('NEG', '-');
+  return BLOOD.includes(b) ? b : undefined;
+}
+function weightOf(v: string): string | undefined {
+  const n = v.match(/\d{2,3}(?:\.\d)?/)?.[0];
+  return n && +n >= 2 && +n <= 300 ? `${n} kg` : undefined;
+}
+function heightOf(v: string): string | undefined {
+  const n = v.match(/\d{1,3}(?:\.\d{1,2})?/)?.[0];
+  if (!n) return undefined;
+  if (+n > 0.4 && +n < 2.6) return `${n} m`;
+  if (+n >= 40 && +n <= 250) return `${n} cm`;
+  return undefined;
+}
+function tinOf(v: string): string | undefined {
+  const d = v.replace(/\D/g, '');
+  return d.length >= 9 && d.length <= 14 ? [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9), d.slice(9)].filter(Boolean).join('-') : undefined;
+}
 
 function flatten(obj: unknown, out: Record<string, string> = {}): Record<string, string> {
   if (obj && typeof obj === 'object') {
@@ -139,7 +182,83 @@ export function fieldsFromQr(text: string): ScannedFields | null {
   if (sx) out.sex = sexOf(sx);
   const addr = pick('address');
   if (addr) out.address = nameCase(cleanValue(addr));
+  const cs = pick('civil_status');
+  if (cs) out.civil_status = civilOf(cs);
+  const bt = pick('blood_type');
+  if (bt) out.blood_type = bloodOf(bt);
+  const wt = pick('weight');
+  if (wt) out.weight = weightOf(wt);
+  const ht = pick('height');
+  if (ht) out.height = heightOf(ht);
+  const tn = pick('tin');
+  if (tn) out.tin = tinOf(tn);
+  for (const k of Object.keys(out) as (keyof ScannedFields)[]) if (!out[k]) delete out[k];
+  return out.last_name || out.first_name || out.birthdate ? out : null;
+}
+
+function civilOf(v: string): string | undefined {
+  const c = v.toLowerCase();
+  if (c.startsWith('sing')) return 'single';
+  if (c.startsWith('mar')) return 'married';
+  if (c.startsWith('wid')) return 'widowed';
+  if (c.startsWith('sep')) return 'separated';
+  if (c.startsWith('ann')) return 'annulled';
+  if (c.includes('live')) return 'live_in';
+  return undefined;
+}
+
+const USED_KEYS = new Set(Object.values(KEYS).flat());
+const NAME_KEYS = /^(name|fullname|holder|holdername)$/;
+
+/** Card details in a QR that the Resident ID does not use: listed for the resident, never copied. */
+function skippedFrom(flat: Record<string, string>): string[] {
+  const out = new Set<string>();
+  for (const k of Object.keys(flat)) {
+    if (USED_KEYS.has(k) || NAME_KEYS.test(k)) continue;
+    out.add(SKIP_LABEL[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+  return [...out].slice(0, 8);
+}
+
+/** vCard / MeCard QR codes: N:Last;First;Middle;;Suffix, BDAY, ADR, GENDER. */
+function fieldsFromCard(text: string): ScannedFields | null {
+  if (!/^(BEGIN:VCARD|MECARD:)/i.test(text.trim())) return null;
+  const get = (key: string) => text.match(new RegExp(`(?:^|[\\n;:])${key}(?:;[^:]*)?:([^\\n;]*(?:;[^\\n;]*)*)`, 'i'))?.[1]?.trim();
+  const out: ScannedFields = {};
+  const n = get('N');
+  if (n) {
+    const [last, first, middle, , suffix] = n.split(/[;,]/);
+    if (last) out.last_name = nameCase(last);
+    if (first) out.first_name = nameCase(first);
+    if (middle) out.middle_name = nameCase(middle);
+    if (suffix) out.suffix = splitSuffix(`X ${suffix}`).suffix;
+  }
+  const b = get('BDAY');
+  if (b) out.birthdate = parseDate(b.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'));
+  const g = get('GENDER') ?? get('X-GENDER');
+  if (g) out.sex = sexOf(g);
+  const adr = get('ADR');
+  if (adr) out.address = nameCase(cleanValue(adr.split(';').filter(Boolean).join(', ')));
+  for (const k of Object.keys(out) as (keyof ScannedFields)[]) if (!out[k]) delete out[k];
   return out.last_name || out.first_name ? out : null;
+}
+
+/** Any QR content: JSON (National ID), vCard/MeCard, or labelled text. Links carry no details. */
+export function readQrText(text: string): ScanOutcome {
+  const raw = text.trim();
+  if (/^https?:\/\//i.test(raw) && !raw.includes('\n')) return { fields: {}, skipped: [], usedQr: true, linkOnly: true };
+  try {
+    const flat = flatten(JSON.parse(raw));
+    const fields = fieldsFromQr(raw);
+    if (fields) return { fields, skipped: skippedFrom(flat), usedQr: true };
+  } catch {
+    /* not JSON */
+  }
+  const card = fieldsFromCard(raw);
+  if (card) return { fields: card, skipped: [], usedQr: true };
+  // "Name: DELA CRUZ, JUAN / DOB: 01/31/1990 ..." or key=value pairs
+  const fields = fieldsFromText(raw.replace(/[|&]/g, '\n').replace(/=/g, ': '));
+  return { fields, skipped: [], usedQr: true };
 }
 
 async function imageData(file: Blob, maxSide: number): Promise<ImageData> {
@@ -154,7 +273,7 @@ async function imageData(file: Blob, maxSide: number): Promise<ImageData> {
   return ctx.getImageData(0, 0, c.width, c.height);
 }
 
-async function readQr(file: Blob): Promise<string | null> {
+export async function readQr(file: Blob): Promise<string | null> {
   const { default: jsQR } = await import('jsqr');
   // Try a few sizes: phone photos are large, QR codes are small.
   for (const side of [1400, 2200, 900]) {
@@ -182,7 +301,7 @@ async function ocrCanvas(file: Blob): Promise<HTMLCanvasElement> {
   return c;
 }
 
-const LABEL = /(last ?name|apelyido|given ?names?|first ?name|mga pangalan|middle ?name|gitnang|date of birth|birth ?date|petsa ng kapanganakan|address|tirahan|sex|kasarian|civil status|citizenship|precinct|vin|blood|marital)/i;
+const LABEL = /(last ?name|apelyido|given ?names?|first ?name|mga pangalan|middle ?name|gitnang|date of birth|birth ?date|petsa ng kapanganakan|address|tirahan|\bsex\b|kasarian|civil status|citizenship|nationality|precinct|\bvin\b|blood|marital|licen[sc]e|\btin\b|weight|height|expir|valid until|restriction|agency code|\bid no)/i;
 
 function after(lines: string[], label: RegExp, count = 1): string | undefined {
   for (let i = 0; i < lines.length; i++) {
@@ -197,7 +316,7 @@ function after(lines: string[], label: RegExp, count = 1): string | undefined {
     for (let j = i + 1; j < lines.length && vals.length < count; j++) {
       const v = lines[j]!.trim();
       if (!v) continue;
-      if (LABEL.test(v) && v.replace(LABEL, '').trim().length < 3) break;
+      if (LABEL.test(v) && (v.replace(LABEL, '').trim().length < 3 || v.search(LABEL) < 3)) break;
       vals.push(v.replace(LABEL, '').replace(/^[\s:/.-]+/, '').trim());
     }
     if (vals.length) return vals.map((v) => v.replace(/[,\s]+$/, '')).join(', ');
@@ -247,7 +366,8 @@ export function fieldsFromText(text: string): ScannedFields {
   const dobLine = after(lines, /(date of birth|birth ?date|petsa ng kapanganakan|\bdob\b)/i);
   out.birthdate = (dobLine && parseDate(dobLine)) || lines.map((l) => parseDate(l)).find(Boolean);
 
-  const sexLine = after(lines, /\b(sex|kasarian)\b/i);
+  const sexShort = text.match(/\b(?:sex|kasarian)\b[\s:/.-]*(male|female|lalaki|babae|[MF])\b/i)?.[1];
+  const sexLine = sexShort ?? after(lines, /\b(sex|kasarian)\b/i);
   if (sexLine) out.sex = sexOf(sexLine);
   if (!out.sex) {
     if (lines.some((l) => /\bfemale\b/i.test(l))) out.sex = 'female';
@@ -260,6 +380,15 @@ export function fieldsFromText(text: string): ScannedFields {
   const addr = after(lines, /(address|tirahan)/i, 2);
   if (addr) out.address = nameCase(cleanValue(addr));
 
+  const bt = text.match(/blood\s*(?:type)?[\s:.-]*(AB|A|B|O)\s*([+-]|pos|neg)/i);
+  if (bt) out.blood_type = bloodOf(bt[1]! + bt[2]!);
+  const wt = text.match(/weight[^\d\n]{0,12}(\d{2,3}(?:\.\d)?)/i);
+  if (wt) out.weight = weightOf(wt[1]!);
+  const ht = text.match(/height[^\d\n]{0,12}(\d{1,3}(?:\.\d{1,2})?)/i);
+  if (ht) out.height = heightOf(ht[1]!);
+  const tn = text.match(/\bTIN\b[^\d\n]{0,12}(\d{3}[- ]?\d{3}[- ]?\d{3}(?:[- ]?\d{3,5})?)/);
+  if (tn) out.tin = tinOf(tn[1]!);
+
   for (const k of Object.keys(out) as (keyof ScannedFields)[]) if (!out[k]) delete out[k];
   return out;
 }
@@ -267,12 +396,12 @@ export function fieldsFromText(text: string): ScannedFields {
 /**
  * Reads the front and back of an ID. `onStep` reports progress in plain words.
  */
-export async function scanId(files: Blob[], onStep: (msg: string, pct?: number) => void): Promise<ScanResult> {
+export async function scanId(files: Blob[], onStep: (msg: string, pct?: number) => void): Promise<ScanOutcome> {
   onStep('Looking for a QR code…');
   for (const f of files) {
     const qr = await readQr(f).catch(() => null);
-    const fields = qr ? fieldsFromQr(qr) : null;
-    if (fields) return { fields, usedQr: true };
+    const res = qr ? readQrText(qr) : null;
+    if (res && Object.keys(res.fields).length >= 2) return res;
   }
 
   onStep('Reading the text on your ID…', 0);
@@ -289,7 +418,7 @@ export async function scanId(files: Blob[], onStep: (msg: string, pct?: number) 
       const { data } = await worker.recognize(await ocrCanvas(f));
       text += `\n${data.text}`;
     }
-    return { fields: fieldsFromText(text), usedQr: false };
+    return { fields: fieldsFromText(text), skipped: [], usedQr: false };
   } finally {
     await worker.terminate();
   }
