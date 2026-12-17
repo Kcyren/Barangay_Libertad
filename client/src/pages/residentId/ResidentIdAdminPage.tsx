@@ -26,6 +26,7 @@ export function ResidentIdAdminPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [printing, setPrinting] = useState<IdApplication[] | null>(null);
   const [size, setSize] = useState(SIZES[0]!);
+  const [handover, setHandover] = useState<Handover | null>(null);
 
   const load = () => {
     setError('');
@@ -41,6 +42,7 @@ export function ResidentIdAdminPage() {
 
   return (
     <div className="space-y-6">
+      {handover && <HandoverSlip h={handover} onClose={() => setHandover(null)} />}
       <div className="print:hidden">
         <PageHeader
           title={t('Resident IDs', 'Mga Resident ID')}
@@ -99,7 +101,7 @@ export function ResidentIdAdminPage() {
               <button className="btn-secondary min-h-9 px-3 text-xs" onClick={() => setOpenId(openId === a.id ? null : a.id)}>{openId === a.id ? t('Close', 'Isara') : t('Open', 'Buksan')}</button>
               {openId === a.id && settings && (
                 <div className="basis-full">
-                  <Detail app={a} settings={settings} onDone={() => { setOpenId(null); load(); }} onPrint={() => startPrint([a])} />
+                  <Detail app={a} settings={settings} onDone={(h) => { setOpenId(null); if (h) setHandover(h); load(); }} onPrint={() => startPrint([a])} />
                 </div>
               )}
             </li>
@@ -125,7 +127,37 @@ export function ResidentIdAdminPage() {
   );
 }
 
-function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settings: CardSettings; onDone: () => void; onPrint: () => void }) {
+type Handover = { name: string; id_number: string; password: string };
+
+/** Sign-in details for a resident who applied without an account. Shown once. */
+function HandoverSlip({ h, onClose }: { h: Handover; onClose: () => void }) {
+  const { t } = useLang();
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4 print:static print:bg-transparent print:p-0" role="dialog" aria-modal="true" aria-labelledby="handover-title">
+      <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-2xl print:max-w-none print:shadow-none">
+        <p className="eyebrow mb-1 print:hidden">{t('Give this to the resident', 'Ibigay sa residente')}</p>
+        <h2 id="handover-title" className="text-xl font-bold">{t('Your sign-in for the barangay website', 'Iyong sign-in sa website ng barangay')}</h2>
+        <p className="mt-1 text-sm text-muted">{h.name}</p>
+        <dl className="mt-4 space-y-3 rounded-xl border-2 border-dashed border-brand bg-brand-soft p-4">
+          <div><dt className="text-xs font-semibold uppercase tracking-wider text-muted">{t('Resident ID no. (sign in with this)', 'Resident ID no. (gamitin sa sign-in)')}</dt><dd className="font-mono text-2xl font-extrabold text-brand">{h.id_number}</dd></div>
+          <div><dt className="text-xs font-semibold uppercase tracking-wider text-muted">{t('Temporary password', 'Pansamantalang password')}</dt><dd className="font-mono text-2xl font-extrabold tracking-wider text-brand">{h.password}</dd></div>
+        </dl>
+        <ol className="mt-4 space-y-1 text-sm">
+          <li>1. {t('Open', 'Buksan ang')} <b>{window.location.host}</b> {t('and tap Log in.', 'at i-tap ang Log in.')}</li>
+          <li>2. {t('Type your Resident ID no. and this password.', 'I-type ang Resident ID no. at ang password na ito.')}</li>
+          <li>3. {t('Change the password in Settings. Keep it private.', 'Palitan ang password sa Settings. Huwag ibahagi.')}</li>
+        </ol>
+        <p className="mt-3 text-xs text-warn print:hidden">{t('This password is shown only once. Print it or write it down for the resident now. If lost, use "Reset password" in Population, Residents list.', 'Isang beses lang ipapakita ang password. I-print o isulat ngayon. Kung mawala, gamitin ang "I-reset ang password" sa Populasyon.')}</p>
+        <div className="mt-5 flex gap-2 print:hidden">
+          <button type="button" className="btn-primary" onClick={() => window.print()}>{t('Print slip', 'I-print ang slip')}</button>
+          <button type="button" className="btn-secondary" onClick={() => { if (confirm(t('Did you give the password to the resident? It will not be shown again.', 'Naibigay na ba ang password? Hindi na ito ipapakita ulit.'))) onClose(); }}>{t('Done', 'Tapos na')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settings: CardSettings; onDone: (handover?: Handover) => void; onPrint: () => void }) {
   const { t } = useLang();
   const [mode, setMode] = useState<'none' | 'changes' | 'decline'>('none');
   const [fields, setFields] = useState<string[]>([]);
@@ -137,8 +169,8 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
     setBusy(true);
     setError('');
     try {
-      await api(`/manage/resident-ids/${app.id}/${path}`, { method: 'POST', json: json ?? {} });
-      onDone();
+      const r = await api<{ login?: { id_number: string; password: string } }>(`/manage/resident-ids/${app.id}/${path}`, { method: 'POST', json: json ?? {} });
+      onDone(r?.login ? { ...r.login, name: [app.first_name, app.middle_name, app.last_name, app.suffix].filter(Boolean).join(' ') } : undefined);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

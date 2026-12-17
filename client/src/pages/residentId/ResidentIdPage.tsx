@@ -9,7 +9,6 @@ import { SignaturePad } from '../../components/SignaturePad';
 import { SAMPLE_CARD, type CardSettings } from '../../components/ResidentIdCard';
 import { checkIdPhoto, type PhotoCheck } from '../../lib/idPhoto';
 import { scanId, type IdKind, type ScannedFields } from '../../lib/idScan';
-import { signInAny } from '../AuthPages';
 import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, samplePhotoDataUrl, type IdApplication } from './shared';
 
 type Form = {
@@ -78,7 +77,8 @@ export function ResidentIdPage() {
     return (
       <div className="space-y-6">
         {header}
-        <GuestDoneCard done={guestDone} onContinue={() => { setGuestDone(null); load(); }} />
+        <GuestDoneCard done={guestDone} />
+        <TrackCard settings={fallbackSettings} initial={guestDone} />
       </div>
     );
   }
@@ -89,9 +89,10 @@ export function ResidentIdPage() {
         {header}
         <Steps />
         <Alert tone="info" title={t('No account needed', 'Hindi kailangan ng account')}>
-          {t('Fill in the form below. It also makes your account: once your ID is approved you sign in with your Resident ID number and the password you choose here.', 'Punan ang form sa ibaba. Gagawa rin ito ng iyong account: kapag naaprubahan ang ID, mag-sign in gamit ang Resident ID number at ang password na pipiliin mo rito.')}{' '}
+          {t('Just fill in the form. Once the barangay approves your ID you become a verified resident. When you claim the card at the hall you also get your password, and you sign in to this website with your Resident ID number.', 'Punan lang ang form. Kapag inaprubahan ng barangay ang ID, verified resident ka na. Pagkuha ng card sa hall, bibigyan ka rin ng password, at magsa-sign in ka sa website gamit ang Resident ID number.')}{' '}
           <Link to="/login" className="font-semibold underline">{t('Already have an account? Sign in.', 'May account na? Mag-sign in.')}</Link>
         </Alert>
+        <TrackCard settings={fallbackSettings} />
         <ApplicationForm settings={fallbackSettings} guest onDone={load} onGuestDone={setGuestDone} />
       </div>
     );
@@ -258,9 +259,9 @@ function StatusView({ app, settings, onChange }: { app: IdApplication; settings:
 
 // ------------------------------------------------------------------ the form
 
-type GuestDone = { reference_no: string; login: string; signedIn: boolean };
+type GuestDone = { reference_no: string; birthdate: string };
 
-function GuestDoneCard({ done, onContinue }: { done: GuestDone; onContinue: () => void }) {
+function GuestDoneCard({ done }: { done: GuestDone }) {
   const { t } = useLang();
   return (
     <div className="card mx-auto max-w-xl space-y-4 text-center">
@@ -270,17 +271,93 @@ function GuestDoneCard({ done, onContinue }: { done: GuestDone; onContinue: () =
       <p className="rounded-2xl border-2 border-dashed border-brand bg-brand-soft py-4 font-mono text-3xl font-extrabold tracking-widest text-brand">{done.reference_no}</p>
       <ol className="space-y-1.5 text-left text-sm">
         <li>1. {t('The barangay checks your details and photo (usually within a few working days).', 'Susuriin ng barangay ang iyong detalye at litrato (karaniwang ilang araw ng trabaho).')}</li>
-        <li>2. {t(`Until then, sign in with ${done.login} and your password to see the status.`, `Hanggang doon, mag-sign in gamit ang ${done.login} at ang password para makita ang status.`)}</li>
-        <li>3. {t('Once approved, sign in with your Resident ID number (for example 2026-00001) and the same password. You are then a verified resident and can request documents online.', 'Kapag naaprubahan, mag-sign in gamit ang Resident ID number (hal. 2026-00001) at ang parehong password. Verified resident ka na at puwedeng mag-request ng dokumento online.')}</li>
+        <li>2. {t('Check your application on this page any time with this reference number and your birthdate.', 'Tingnan ang application dito anumang oras gamit ang reference number at ang iyong kaarawan.')}</li>
+        <li>3. {t('Once approved you are a verified resident of the barangay. Claim your card at the hall: you also get your password there, and you sign in with your Resident ID number.', 'Kapag naaprubahan, verified resident ka na ng barangay. Kunin ang card sa hall: doon mo rin makukuha ang password, at magsa-sign in ka gamit ang Resident ID number.')}</li>
       </ol>
-      {done.signedIn
-        ? <button type="button" className="btn-primary" onClick={onContinue}>{t('See my application', 'Tingnan ang aking application')}</button>
-        : <Link to="/login" className="btn-primary">{t('Sign in', 'Mag-sign in')}</Link>}
     </div>
   );
 }
 
-function ApplicationForm({ settings, existing, guest, onDone, onGuestDone }: { settings: CardSettings; existing?: IdApplication; guest?: boolean; onDone: () => void; onGuestDone?: (d: GuestDone) => void }) {
+/** Follow an application without signing in: reference number + birthdate. */
+function TrackCard({ settings, initial }: { settings: CardSettings; initial?: GuestDone }) {
+  const { t } = useLang();
+  const [open, setOpen] = useState(!!initial);
+  const [reference, setReference] = useState(initial?.reference_no ?? '');
+  const [birthdate, setBirthdate] = useState(initial?.birthdate ?? '');
+  const [app, setApp] = useState<IdApplication | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const look = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api<{ application: IdApplication }>('/resident-ids/track', { method: 'POST', json: { reference, birthdate } });
+      setApp(r.application);
+    } catch (err) {
+      setApp(null);
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" className="btn-secondary" onClick={() => setOpen(true)}>
+        {t('Already applied? Check your application', 'Nag-apply na? Tingnan ang iyong application')}
+      </button>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={look} className="card flex flex-wrap items-end gap-3">
+        <div className="min-w-44 flex-1">
+          <label htmlFor="trk-ref" className="field-label">{t('Reference number', 'Reference number')}</label>
+          <input id="trk-ref" className="field-input font-mono uppercase" placeholder="RID-XXXXXX" required value={reference} onChange={(e) => setReference(e.target.value)} />
+        </div>
+        <div className="min-w-44 flex-1">
+          <label htmlFor="trk-bd" className="field-label">{t('Your date of birth', 'Iyong petsa ng kapanganakan')}</label>
+          <input id="trk-bd" type="date" className="field-input" required value={birthdate} onChange={(e) => setBirthdate(e.target.value)} />
+        </div>
+        <button className="btn-primary" disabled={busy}>{busy ? t('Checking…', 'Tinitingnan…') : t('Check', 'Tingnan')}</button>
+      </form>
+      {error && <Alert tone="danger">{error}</Alert>}
+      {app && (
+        app.status === 'needs_changes' ? (
+          <>
+            <Alert tone="warn" title={t('Please update your application', 'Pakiayos ang iyong application')}>
+              <p>{app.change_note}</p>
+              <p className="mt-1">{t('Only these can be changed:', 'Ito lang ang puwedeng baguhin:')} <b>{app.change_fields.map((k) => { const g = CHANGE_GROUPS.find((x) => x.key === k); return g ? t(g.en, g.fil) : k; }).join(', ')}</b></p>
+            </Alert>
+            <ApplicationForm settings={settings} existing={app} track={{ reference, birthdate }} onDone={() => void look()} />
+          </>
+        ) : (
+          <div className="card space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <IdStatus status={app.status} />
+              <span className="text-sm text-muted">{t('Sent', 'Ipinadala')} {formatDate(app.created_at)}</span>
+              {app.id_number && <span className="text-sm">{t('ID No.', 'ID No.')} <b className="font-mono">{app.id_number}</b></span>}
+            </div>
+            <p className="text-sm">
+              {app.status === 'pending' && t('Waiting for the barangay to check it.', 'Hinihintay ang pagsusuri ng barangay.')}
+              {app.status === 'for_printing' && t('Approved! You are now a verified resident. Your card is being printed.', 'Aprubado! Verified resident ka na. Ipi-print na ang iyong card.')}
+              {app.status === 'printed' && t('Your card is ready. Claim it at the barangay hall and bring a valid ID. You get your sign-in password there.', 'Handa na ang card. Kunin sa barangay hall at magdala ng valid ID. Doon mo makukuha ang password.')}
+              {app.status === 'released' && t('Claimed. Sign in with your Resident ID number and the password you got at the hall.', 'Nakuha na. Mag-sign in gamit ang Resident ID number at ang password mula sa hall.')}
+              {app.status === 'rejected' && <>{t('Declined:', 'Hindi inaprubahan:')} <b>{app.reject_reason}</b>. {t('You can send a new application below.', 'Puwedeng magpadala ng bagong application sa ibaba.')}</>}
+              {app.status === 'cancelled' && t('Cancelled.', 'Kinansela.')}
+            </p>
+            {app.status === 'released' && <Link to="/login" className="btn-primary">{t('Sign in', 'Mag-sign in')}</Link>}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function ApplicationForm({ settings, existing, guest, track, onDone, onGuestDone }: { settings: CardSettings; existing?: IdApplication; guest?: boolean; track?: { reference: string; birthdate: string }; onDone: () => void; onGuestDone?: (d: GuestDone) => void }) {
   const { me, bootstrap } = useAuth();
   const { t } = useLang();
   const p = me?.profile as (NonNullable<typeof me>['profile'] & { last_name?: string | null; first_name?: string | null; middle_name?: string | null; suffix?: string | null; civil_status?: string | null }) | undefined;
@@ -322,7 +399,7 @@ function ApplicationForm({ settings, existing, guest, onDone, onGuestDone }: { s
   const [sig, setSig] = useState<{ blob: Blob; url: string } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [account, setAccount] = useState({ email: '', password: '', confirm: '', consent: false });
+  const [account, setAccount] = useState({ email: '', consent: false });
 
   const purokName = bootstrap?.puroks.find((x) => x.id === form.purok_id)?.name ?? null;
   const preview = { ...form, purok_name: purokName, id_number: existing?.id_number ?? null };
@@ -348,8 +425,6 @@ function ApplicationForm({ settings, existing, guest, onDone, onGuestDone }: { s
     if (guest) {
       if (!form.sex) return setError(t('Choose male or female.', 'Pumili ng lalaki o babae.'));
       if (!form.purok_id) return setError(t('Choose your purok.', 'Piliin ang iyong purok.'));
-      if (account.password.length < 8) return setError(t('The password needs at least 8 characters.', 'Kailangan ng hindi bababa sa 8 character ang password.'));
-      if (account.password !== account.confirm) return setError(t('The two passwords do not match.', 'Hindi magkapareho ang dalawang password.'));
       if (!account.consent) return setError(t('Please agree to the privacy notice.', 'Pakisang-ayunan ang privacy notice.'));
     }
     setBusy(true);
@@ -361,15 +436,17 @@ function ApplicationForm({ settings, existing, guest, onDone, onGuestDone }: { s
       if (sig && sigOpen) fd.set('signature', sig.blob, 'signature.png');
       if (guest) {
         fd.set('email', account.email.trim());
-        fd.set('password', account.password);
         fd.set('privacy_consent', 'true');
-        const r = await api<{ reference_no: string; login: string }>('/resident-ids/guest', { method: 'POST', form: fd });
-        const failed = await signInAny(r.login, account.password);
+        const r = await api<{ reference_no: string }>('/resident-ids/guest', { method: 'POST', form: fd });
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        onGuestDone?.({ ...r, signedIn: !failed });
+        onGuestDone?.({ reference_no: r.reference_no, birthdate: form.birthdate });
         return;
       }
-      await api(existing ? `/resident-ids/${existing.id}/resubmit` : '/resident-ids', { method: 'POST', form: fd });
+      if (track) {
+        fd.set('reference', track.reference);
+        fd.set('track_birthdate', track.birthdate);
+      }
+      await api(track ? '/resident-ids/track/resubmit' : existing ? `/resident-ids/${existing.id}/resubmit` : '/resident-ids', { method: 'POST', form: fd });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       onDone();
     } catch (err) {
@@ -514,24 +591,15 @@ function ApplicationForm({ settings, existing, guest, onDone, onGuestDone }: { s
           <SignaturePad disabled={!sigOpen} onChange={(b, url) => setSig(b && url ? { blob: b, url } : null)} />
         ), !sigOpen)}
 
-        {guest && section(7, t('Your account', 'Iyong account'), t('So you can check your application and sign in later. No email? Leave it blank: you will sign in with your reference, then your ID number.', 'Para makita mo ang application at makapag-sign in. Walang email? Iwanang blangko: magsa-sign in ka gamit ang reference, tapos ang ID number.'), (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="rid-email" className="field-label">Email <span className="font-normal text-muted">({t('optional', 'opsyonal')})</span></label>
+        {guest && section(7, t('Contact and consent', 'Contact at pahintulot'), t('No password needed. You get it at the hall with your card.', 'Hindi kailangan ng password. Makukuha mo ito sa hall kasama ng card.'), (
+          <div className="grid gap-4">
+            <div>
+              <label htmlFor="rid-email" className="field-label">Email <span className="font-normal text-muted">({t('optional, for updates and password reset', 'opsyonal, para sa balita at pag-reset ng password')})</span></label>
               <input id="rid-email" type="email" autoComplete="email" className="field-input" value={account.email} onChange={(e) => setAccount((a) => ({ ...a, email: e.target.value }))} />
             </div>
-            <div>
-              <label htmlFor="rid-pw" className="field-label">{t('Choose a password', 'Pumili ng password')}</label>
-              <input id="rid-pw" type="password" autoComplete="new-password" minLength={8} required className="field-input" value={account.password} onChange={(e) => setAccount((a) => ({ ...a, password: e.target.value }))} />
-              <p className="mt-1 text-xs text-muted">{t('At least 8 characters.', 'Hindi bababa sa 8 character.')}</p>
-            </div>
-            <div>
-              <label htmlFor="rid-pw2" className="field-label">{t('Type it again', 'Ulitin')}</label>
-              <input id="rid-pw2" type="password" autoComplete="new-password" required className="field-input" value={account.confirm} onChange={(e) => setAccount((a) => ({ ...a, confirm: e.target.value }))} />
-            </div>
-            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+            <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={account.consent} onChange={(e) => setAccount((a) => ({ ...a, consent: e.target.checked }))} />
-              <span>{t('I agree that the barangay keeps these details in its residents list and uses them for my ID and barangay services (Data Privacy Act, RA 10173).', 'Pumapayag ako na itago ng barangay ang mga detalyeng ito sa listahan ng mga residente at gamitin para sa aking ID at serbisyo ng barangay (Data Privacy Act, RA 10173).')} <Link to="/privacy" className="underline">{t('Privacy notice', 'Privacy notice')}</Link></span>
+              <span>{t('I agree that the barangay keeps these details in its residents list and uses them for my ID, my resident account and barangay services (Data Privacy Act, RA 10173).', 'Pumapayag ako na itago ng barangay ang mga detalyeng ito sa listahan ng mga residente at gamitin para sa aking ID, account at serbisyo ng barangay (Data Privacy Act, RA 10173).')} <Link to="/privacy" className="underline">{t('Privacy notice', 'Privacy notice')}</Link></span>
             </label>
           </div>
         ))}

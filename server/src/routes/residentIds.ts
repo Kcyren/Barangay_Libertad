@@ -1,5 +1,5 @@
-import { Router } from 'express';
-import { randomInt } from 'node:crypto';
+import { Router, type Request } from 'express';
+import { randomBytes, randomInt } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../env.js';
@@ -204,6 +204,14 @@ residentIdsRouter.post(
     const { id } = parse(idParam, req.params);
     const row = await load(id);
     if (row.user_id !== req.auth!.userId) throw notFound();
+    await resubmit(row, req);
+    res.json({ ok: true });
+  },
+);
+
+/** Takes only the items staff asked about; everything else stays as it was. */
+async function resubmit(row: App, req: Request) {
+    const id = row.id;
     if (row.status !== 'needs_changes') throw conflict('This application is not waiting for changes.');
     const groups = (row.change_fields as string[]) ?? [];
     const allowed = new Set(groups.flatMap((g) => CHANGE_GROUPS[g] ?? []));
@@ -245,9 +253,7 @@ residentIdsRouter.post(
     if (!updated) throw conflict('This application changed. Reload and try again.');
     await removeFiles(BUCKET, oldFiles);
     await audit(req, 'resident_id.resubmit', { type: 'resident_id', id }, { changed: groups });
-    res.json({ ok: true });
-  },
-);
+}
 
 residentIdsRouter.post('/resident-ids/:id/cancel', ...resident, async (req, res) => {
   const { id } = parse(idParam, req.params);
@@ -332,7 +338,15 @@ residentIdsRouter.post('/manage/resident-ids/:id/approve', ...staff, async (req,
   // The approved details become the person's record in the residents list.
   await residentFromIdApplication(id, req.auth!.userId);
   await audit(req, 'resident_id.approve', { type: 'resident_id', id }, { id_number: idNumber });
-  await notify(row.user_id, 'resident_id', 'Your Resident ID was approved', `ID No. ${idNumber}. You can now sign in with this number and your password. We will let you know when the card is ready to claim at the barangay hall.`, id);
+  await notify(
+    row.user_id,
+    'resident_id',
+    'Your Resident ID was approved',
+    row.created_via === 'guest'
+      ? `ID No. ${idNumber}. You are now a verified resident. Claim your card at the barangay hall: you get your sign-in password there, then sign in with your ID number.`
+      : `ID No. ${idNumber}. We will let you know when the card is ready to claim at the barangay hall.`,
+    id,
+  );
   res.json({ ok: true, id_number: idNumber });
 });
 
@@ -409,6 +423,15 @@ residentIdsRouter.post('/manage/resident-ids/:id/release', ...staff, async (req,
       .eq('id', id),
   );
   await audit(req, 'resident_id.release', { type: 'resident_id', id });
+  // Applied without an account: their sign-in is handed over with the card.
+  if (row.created_via === 'guest') {
+    const password = temporaryPassword();
+    const { error } = await db.auth.admin.updateUserById(row.user_id, { password });
+    if (error) throw badRequest('The ID is released, but the sign-in password could not be made. Use "Reset password" in Population, Residents list.');
+    await audit(req, 'resident_id.login_handed_over', { type: 'profile', id: row.user_id });
+    res.json({ ok: true, login: { id_number: row.id_number, password } });
+    return;
+  }
   res.json({ ok: true });
 });
 
@@ -465,14 +488,15 @@ const guestSchema = applySchema.extend({
   sex: z.enum(['male', 'female'], { error: 'Choose male or female' }),
   purok_id: z.uuid('Choose your purok'),
   email: z.preprocess(blankToNull, z.email('Enter a valid email, or leave it blank').max(254).nullable()),
-  password: z.string().min(8, 'The password needs at least 8 characters').max(72),
   privacy_consent: z.literal('true', { error: 'You must agree to the privacy notice' }),
 });
 
 /**
  * Apply for a Resident ID without an account. The form makes a pending
- * account with the password the person chose; approval verifies it.
- * Until then they sign in with their email or the reference number.
+ * account nobody can sign in to yet; approval verifies it and adds the
+ * person to the residents list. On release, staff get a temporary password
+ * to hand over with the card: the person signs in with their ID number.
+ * Until then they follow the application with the reference and birthdate.
  */
 residentIdsRouter.post(
   '/resident-ids/guest',
@@ -480,25 +504,50 @@ residentIdsRouter.post(
   feature,
   upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]),
   async (req, res) => {
-    const { email, password, privacy_consent: _c, ...body } = parse(guestSchema, req.body);
+    const { email, privacy_consent: _c, ...body } = parse(guestSchema, req.body);
+    // Nobody knows this password: the real one is handed over with the card at the hall.
+    const password = randomBytes(24).toString('base64url');
     if (body.birthdate > todayIso()) throw badRequest('birthdate: The birth date cannot be in the future.');
     const fullName = normalizeName([body.first_name, body.middle_name, body.last_name, body.suffix].filter(Boolean).join(' '));
-
-    const same = check(
-      await db.from('profiles').select('id').ilike('full_name', fullName).eq('birthdate', body.birthdate).limit(1),
-    ) as { id: string }[];
-    if (same.length) throw conflict('You already have an account. Sign in first, then apply for your Resident ID.');
 
     const files = req.files as Record<string, Express.Multer.File[]> | undefined;
     const photo = files?.photo?.[0];
     if (!photo) throw badRequest('photo: Please add your ID photo.');
+
+    const same = check(
+      await db.from('profiles').select('id, status').ilike('full_name', fullName).eq('birthdate', body.birthdate).limit(1),
+    ) as { id: string; status: string }[];
+    if (same.length) {
+      // Someone whose earlier guest application was declined or cancelled applies again on the same account.
+      const prior = same[0]!.status === 'pending'
+        ? (check(await db.from('resident_id_applications').select('status').eq('user_id', same[0]!.id).eq('created_via', 'guest')) as { status: string }[])
+        : [];
+      if (!prior.length) throw conflict('You already have an account. Sign in first, then apply for your Resident ID.');
+      if (prior.some((p) => OPEN.includes(p.status))) throw conflict('You already have an application in progress. Check it with your reference number and birthdate.');
+      const reference = newReference();
+      const userId = same[0]!.id;
+      const savedPhoto = await saveFile(BUCKET, userId, photo, { label: 'The ID photo' });
+      const sig = files?.signature?.[0];
+      const savedSig = sig ? await saveFile(BUCKET, userId, sig, { label: 'The signature' }) : null;
+      const { data: app, error } = await db
+        .from('resident_id_applications')
+        .insert({ ...body, user_id: userId, photo_path: savedPhoto.path, signature_path: savedSig?.path ?? null, reference_no: reference, created_via: 'guest' })
+        .select('id')
+        .single();
+      if (error) {
+        await removeFiles(BUCKET, [savedPhoto.path, savedSig?.path]);
+        throw badRequest('Could not save your application. Please check the details and try again.');
+      }
+      await audit(req, 'resident_id.apply_guest', { type: 'resident_id', id: app.id }, { reference, again: true });
+      res.status(201).json({ id: app.id, reference_no: reference });
+      return;
+    }
 
     const reference = newReference();
     const loginEmail = email ?? `${reference.toLowerCase()}@${NO_EMAIL_DOMAIN}`;
     const created = await db.auth.admin.createUser({ email: loginEmail, password, email_confirm: true, user_metadata: { full_name: fullName, via: 'resident_id' } });
     if (created.error || !created.data.user) {
       if (/already|registered|exists/i.test(created.error?.message ?? '')) throw conflict('This email already has an account. Sign in first, then apply for your Resident ID.');
-      if (/password/i.test(created.error?.message ?? '')) throw badRequest(`password: ${created.error!.message}`);
       throw badRequest('Could not make your account. Check the email and try again.');
     }
     const userId = created.data.user.id;
@@ -546,7 +595,7 @@ residentIdsRouter.post(
           .single(),
       ) as { id: string };
       await audit(req, 'resident_id.apply_guest', { type: 'resident_id', id: app.id }, { reference });
-      res.status(201).json({ id: app.id, reference_no: reference, login: email ?? reference });
+      res.status(201).json({ id: app.id, reference_no: reference });
     } catch (err) {
       await removeFiles(BUCKET, saved);
       await db.auth.admin.deleteUser(userId); // the profile goes with it
@@ -578,3 +627,45 @@ residentIdsRouter.post('/auth/id-login', loginLimiter, async (req, res) => {
   if (error || !session.session) throw wrong();
   res.json({ access_token: session.session.access_token, refresh_token: session.session.refresh_token });
 });
+
+/** Easy to read aloud and type: no 0/O or 1/l. */
+export function temporaryPassword() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({ length: 10 }, () => chars[randomInt(chars.length)]).join('');
+}
+
+// ---------------------------------------------------------------- follow an application without signing in
+
+const trackLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many tries. Wait 15 minutes and try again.' } });
+const trackSchema = z.object({
+  reference: z.string().trim().toUpperCase().regex(/^RID-[A-Z0-9]{6}$/, 'Enter the reference, for example RID-7K3P9Q'),
+  birthdate: isoDate,
+});
+
+async function tracked(input: unknown) {
+  const { reference, birthdate } = parse(trackSchema, input);
+  const row = check(
+    await db.from('resident_id_applications').select(SELECT).eq('reference_no', reference).eq('birthdate', birthdate).maybeSingle(),
+  ) as App | null;
+  if (!row) throw notFound('No application matches this reference and birthdate.');
+  return row;
+}
+
+/** Reference + birthdate: see the status, and what to fix if staff asked. */
+residentIdsRouter.post('/resident-ids/track', trackLimiter, feature, async (req, res) => {
+  const row = await tracked(req.body);
+  const [app] = await withUrls([row], { staff: false });
+  res.json({ application: app });
+});
+
+residentIdsRouter.post(
+  '/resident-ids/track/resubmit',
+  trackLimiter,
+  feature,
+  upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]),
+  async (req, res) => {
+    const row = await tracked({ reference: req.body?.reference, birthdate: req.body?.track_birthdate });
+    await resubmit(row, req);
+    res.json({ ok: true });
+  },
+);

@@ -1,5 +1,4 @@
 import { Router, type Request } from 'express';
-import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../supabase.js';
 import { ADMIN_ROLES, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
@@ -8,6 +7,7 @@ import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
 import { csv } from '../lib/staff.js';
 import { ageOn, todayIso } from '../lib/age.js';
+import { temporaryPassword } from './residentIds.js';
 
 /**
  * Population page and the residents list (Records of Barangay Inhabitants).
@@ -242,8 +242,7 @@ populationRouter.post('/manage/residents/:id/reset-password', ...office, async (
   const row = check(await db.from('residents').select('profile_id').eq('id', id).maybeSingle()) as { profile_id: string | null } | null;
   if (!row) throw notFound();
   if (!row.profile_id) throw badRequest('This person has no account yet.');
-  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const temp = Array.from({ length: 10 }, () => chars[randomInt(chars.length)]).join('');
+  const temp = temporaryPassword();
   const { error } = await db.auth.admin.updateUserById(row.profile_id, { password: temp });
   if (error) throw badRequest('Could not reset the password. Try again.');
   await audit(req, 'resident.password_reset', { type: 'profile', id: row.profile_id });

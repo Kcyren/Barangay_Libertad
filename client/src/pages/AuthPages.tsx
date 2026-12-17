@@ -96,7 +96,7 @@ export function LoginPage() {
         <div>
           <label htmlFor="email" className="field-label">Email or Resident ID no.</label>
           <input id="email" type="text" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required className="field-input" placeholder="you@gmail.com or 2026-00001" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <p className="mt-1 text-xs text-muted">Applied for a Resident ID without an email? Use your ID number, or your reference (RID-…) while it is being reviewed.</p>
+          <p className="mt-1 text-xs text-muted">Got your Resident ID at the hall? Sign in with your ID number (for example 2026-00001) and the password on your slip.</p>
         </div>
         <div>
           <label htmlFor="password" className="field-label">Password</label>
@@ -109,7 +109,7 @@ export function LoginPage() {
         <Link to="/signup" className="font-medium text-brand underline">Create an account</Link>
       </div>
       <p className="mt-4 rounded-xl bg-canvas p-3 text-sm text-muted">
-        No account yet? You can also <Link to="/services/resident-id" className="font-semibold text-brand underline">apply for a Resident ID</Link>. It makes your account too. Forgot the password of an account with no email? Ask at the barangay hall.
+        No account yet? You can also <Link to="/services/resident-id" className="font-semibold text-brand underline">apply for a Resident ID</Link>, no account needed. Once it is approved you are a verified resident and get your password at the hall. Forgot a password and have no email? Ask at the barangay hall.
       </p>
     </AuthCard>
   );
