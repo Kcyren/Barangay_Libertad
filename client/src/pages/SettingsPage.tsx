@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../lib/api';
 import { supabase } from '../lib/supabase';
-import { formatDate } from '../lib/age';
+import { ageOn, formatDate } from '../lib/age';
+import { SeniorBadge } from '../components/AgeTitle';
 import type { Preferences } from '../lib/types';
 import { Alert, PageHeader, StatusBadge } from '../components/ui';
 import { HouseholdSettings, MyQrCode, PetSettings } from './community/ResidentExtras';
@@ -148,10 +149,11 @@ function MyDetails() {
   const { me } = useAuth();
   const p = me?.profile;
   if (!me || !p) return null;
+  const age = p.birthdate ? ageOn(p.birthdate) : null;
   const rows: [string, string | null][] = [
     ['Full name', p.full_name],
     ['Email', p.email],
-    ['Birthdate', formatDate(p.birthdate)],
+    ['Birthdate', formatDate(p.birthdate) + (age !== null ? ` (${age} years old)` : '')],
     ['Sex', p.sex === 'female' ? 'Female' : p.sex === 'male' ? 'Male' : null],
     ['Purok', p.purok?.name ?? null],
     ['Address', p.address],
@@ -160,7 +162,7 @@ function MyDetails() {
   return (
     <section className="card" aria-labelledby="mine">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="mine" className="text-lg font-semibold">My details</h2>
+        <h2 id="mine" className="text-lg font-semibold">My details<SeniorBadge age={age} /></h2>
         <StatusBadge status={p.status} />
       </div>
       <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[10rem_1fr]">

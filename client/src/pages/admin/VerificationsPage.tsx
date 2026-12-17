@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { SeniorBadge } from '../../components/AgeTitle';
 
 interface Pending {
   id: string;
@@ -52,7 +53,7 @@ function RequestCard({ item, onDone }: { item: Pending; onDone: (msg: string) =>
           <h2 className="text-lg font-semibold">{p.full_name}</h2>
           <dl className="mt-2 grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="font-semibold text-muted">Birthdate</dt>
-            <dd>{formatDate(p.birthdate)} ({p.age} years old)</dd>
+            <dd>{formatDate(p.birthdate)} ({p.age} years old)<SeniorBadge age={p.age} /></dd>
             <dt className="font-semibold text-muted">Sex</dt>
             <dd className="capitalize">{p.sex ?? '—'}</dd>
             <dt className="font-semibold text-muted">Purok</dt>

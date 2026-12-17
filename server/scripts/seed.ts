@@ -22,7 +22,7 @@ function fail(step: string, error: { message: string } | null): never {
   throw new Error(`${step}: ${error?.message ?? 'unknown error'}`);
 }
 
-const PUROKS = ['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6', 'Purok 7'];
+const PUROKS = ['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4'];
 
 type SeedAccount = {
   key: string;

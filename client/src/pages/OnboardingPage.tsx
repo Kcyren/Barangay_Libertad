@@ -5,16 +5,29 @@ import { api, errorMessage } from '../lib/api';
 import { ageOn } from '../lib/age';
 import { fitPhoto } from '../lib/image';
 import { Alert, PageHeader, Spinner } from '../components/ui';
+import { SeniorBadge } from '../components/AgeTitle';
 
 const ID_TYPES = [
-  'PhilSys National ID',
+  'PhilSys National ID (ePhilID)',
   "Driver's license",
   'Passport',
-  'UMID / SSS / GSIS ID',
+  'UMID',
+  'SSS ID',
+  'GSIS ID',
+  'PRC ID',
   'Postal ID',
   "Voter's ID or certification",
   'PhilHealth ID',
-  'Senior Citizen or PWD ID',
+  'TIN ID',
+  'Pag-IBIG ID',
+  'Senior Citizen ID',
+  'PWD ID',
+  'Solo Parent ID',
+  '4Ps / DSWD ID',
+  'OFW / OWWA ID',
+  'NBI clearance',
+  'Police clearance',
+  'Barangay ID',
   'School ID',
   'Proof of residency (utility bill, lease, barangay certificate)',
   'Other valid ID',
@@ -119,6 +132,12 @@ export function OnboardingPage() {
             <div>
               <label htmlFor="birthdate" className="field-label">Birthdate</label>
               <input id="birthdate" type="date" required max={today} className="field-input" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} />
+              {age !== null && age >= 0 && (
+                <p className="mt-1 text-sm" aria-live="polite">
+                  Age: <strong>{age}</strong>
+                  <SeniorBadge age={age} />
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="sex" className="field-label">Sex</label>
