@@ -1,0 +1,287 @@
+/**
+ * Seed script: one test account per role plus sample puroks and officials.
+ * For local and staging databases ONLY, never production.
+ *
+ *   ALLOW_SEED=true SEED_PASSWORD=... npm run seed
+ *
+ * Safe to run more than once: existing accounts and rows are reused.
+ */
+import { db, BUCKET_ID_DOCS } from '../src/supabase.js';
+
+if (process.env.ALLOW_SEED !== 'true' || process.env.NODE_ENV === 'production') {
+  console.error('Refusing to seed. Set ALLOW_SEED=true in server/.env, and never run this against production.');
+  process.exit(1);
+}
+const password = process.env.SEED_PASSWORD ?? '';
+if (password.length < 10) {
+  console.error('Set SEED_PASSWORD (at least 10 characters) in server/.env. All test accounts use it.');
+  process.exit(1);
+}
+
+function fail(step: string, error: { message: string } | null): never {
+  throw new Error(`${step}: ${error?.message ?? 'unknown error'}`);
+}
+
+const PUROKS = ['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6', 'Purok 7'];
+
+type SeedAccount = {
+  key: string;
+  email: string;
+  full_name: string;
+  birthdate: string;
+  sex: 'male' | 'female';
+  status: 'verified' | 'pending';
+  roles: string[];
+  office?: { slug: string; position: string };
+};
+
+const ACCOUNTS: SeedAccount[] = [
+  { key: 'super', email: 'superadmin@brgy.test', full_name: 'Test Super Admin', birthdate: '1990-01-15', sex: 'female', status: 'verified', roles: ['super_admin'] },
+  { key: 'brgy', email: 'brgyadmin@brgy.test', full_name: 'Test Punong Barangay', birthdate: '1975-04-02', sex: 'male', status: 'verified', roles: ['barangay_admin'], office: { slug: 'barangay', position: 'Punong Barangay' } },
+  { key: 'sk', email: 'skadmin@brgy.test', full_name: 'Test SK Chairperson', birthdate: '2003-08-21', sex: 'female', status: 'verified', roles: ['sk_admin'], office: { slug: 'sk', position: 'SK Chairperson' } },
+  { key: 'health', email: 'healthadmin@brgy.test', full_name: 'Test Barangay Midwife', birthdate: '1985-11-30', sex: 'female', status: 'verified', roles: ['health_admin'], office: { slug: 'health', position: 'Midwife' } },
+  { key: 'tanod', email: 'tanod@brgy.test', full_name: 'Test Barangay Tanod', birthdate: '1980-06-10', sex: 'male', status: 'verified', roles: [], office: { slug: 'tanod', position: 'Tanod' } },
+  { key: 'resident', email: 'resident@brgy.test', full_name: 'Test Verified Resident', birthdate: '1995-03-12', sex: 'male', status: 'verified', roles: [] },
+  { key: 'pending', email: 'pending@brgy.test', full_name: 'Test Pending Resident', birthdate: '1998-09-05', sex: 'female', status: 'pending', roles: [] },
+];
+
+// Sample directory entries (names are placeholders: replace with your barangay's officials).
+const DIRECTORY: Record<string, { name: string; title: string; committee?: string; order: number }[]> = {
+  barangay: [
+    { name: 'Juan Dela Cruz', title: 'Punong Barangay', order: 1 },
+    { name: 'Maria Santos', title: 'Barangay Kagawad', committee: 'Committee on Health', order: 10 },
+    { name: 'Pedro Reyes', title: 'Barangay Kagawad', committee: 'Committee on Infrastructure', order: 11 },
+    { name: 'Ana Garcia', title: 'Barangay Kagawad', committee: 'Committee on Peace and Order', order: 12 },
+    { name: 'Rosa Mendoza', title: 'Barangay Secretary', order: 50 },
+    { name: 'Jose Ramos', title: 'Barangay Treasurer', order: 51 },
+  ],
+  sk: [
+    { name: 'Carla Villanueva', title: 'SK Chairperson', order: 1 },
+    { name: 'Mark Bautista', title: 'SK Kagawad', committee: 'Committee on Sports', order: 10 },
+    { name: 'Liza Torres', title: 'SK Secretary', order: 50 },
+    { name: 'Ramon Cruz', title: 'SK Treasurer', order: 51 },
+  ],
+  tanod: [
+    { name: 'Ernesto Aquino', title: 'Chief Tanod', order: 1 },
+    { name: 'Danilo Flores', title: 'Barangay Tanod', order: 10 },
+  ],
+  health: [
+    { name: 'Gloria Navarro', title: 'Midwife', order: 1 },
+    { name: 'Teresa Lim', title: 'Barangay Health Worker', order: 10 },
+    { name: 'Joy Castillo', title: 'Barangay Nutrition Scholar', order: 20 },
+  ],
+};
+
+// 1x1 PNG used as the pending resident's "ID photo".
+const PLACEHOLDER_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+async function findAuthUserByEmail(email: string): Promise<string | null> {
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) fail('listUsers', error);
+    const hit = data.users.find((u) => u.email?.toLowerCase() === email);
+    if (hit) return hit.id;
+    if (data.users.length < 200) return null;
+  }
+  return null;
+}
+
+async function main() {
+  // Settings
+  const { error: settingsError } = await db
+    .from('barangay_settings')
+    .update({
+      barangay_name: 'Barangay Libertad',
+      municipality: 'Sample Municipality',
+      province: 'Sample Province',
+      punong_barangay_name: 'Juan Dela Cruz',
+      office_hotline: '(000) 000-0000',
+      office_hours: 'Monday to Friday, 8:00 AM to 5:00 PM',
+    })
+    .eq('id', 1);
+  if (settingsError) fail('settings', settingsError);
+
+  // Puroks
+  const { error: purokError } = await db
+    .from('puroks')
+    .upsert(PUROKS.map((name, i) => ({ name, sort_order: i + 1 })), { onConflict: 'name' });
+  if (purokError) fail('puroks', purokError);
+  const { data: puroks } = await db.from('puroks').select('id, name').order('sort_order');
+  const purokId = puroks?.[0]?.id ?? null;
+
+  const { data: offices, error: officeError } = await db.from('offices').select('id, slug');
+  if (officeError || !offices) fail('offices', officeError);
+  const officeId = (slug: string) => {
+    const id = offices.find((o) => o.slug === slug)?.id;
+    if (!id) throw new Error(`Office ${slug} missing: run the migration first.`);
+    return id;
+  };
+  const { data: roles, error: roleError } = await db.from('roles').select('id, name');
+  if (roleError || !roles) fail('roles', roleError);
+
+  const superId = { value: null as string | null };
+
+  for (const account of ACCOUNTS) {
+    let userId = await findAuthUserByEmail(account.email);
+    if (!userId) {
+      const { data, error } = await db.auth.admin.createUser({
+        email: account.email,
+        password,
+        email_confirm: true,
+      });
+      if (error || !data.user) fail(`create ${account.email}`, error);
+      userId = data.user.id;
+    }
+    if (account.key === 'super') superId.value = userId;
+
+    const { error: profileError } = await db.from('profiles').upsert({
+      id: userId,
+      email: account.email,
+      full_name: account.full_name,
+      birthdate: account.birthdate,
+      sex: account.sex,
+      purok_id: purokId,
+      address: 'Sample Street, Barangay Libertad',
+      status: account.status,
+      verified_at: account.status === 'verified' ? new Date().toISOString() : null,
+    });
+    if (profileError) fail(`profile ${account.email}`, profileError);
+
+    await db.from('user_preferences').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
+
+    for (const roleName of account.roles) {
+      const roleId = roles.find((r) => r.name === roleName)?.id;
+      const { error } = await db
+        .from('user_roles')
+        .upsert({ user_id: userId, role_id: roleId, granted_by: superId.value }, { onConflict: 'user_id,role_id' });
+      if (error) fail(`role ${roleName}`, error);
+    }
+
+    if (account.office) {
+      const office_id = officeId(account.office.slug);
+      const { data: existing } = await db
+        .from('office_members')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('office_id', office_id)
+        .eq('is_active', true)
+        .maybeSingle();
+      if (!existing) {
+        const { error } = await db.from('office_members').insert({
+          user_id: userId,
+          office_id,
+          position_title: account.office.position,
+          term_start: '2026-01-01',
+          term_end: '2028-12-31',
+        });
+        if (error) fail(`membership ${account.email}`, error);
+      }
+    }
+
+    if (account.status === 'pending') {
+      const { data: pending } = await db
+        .from('verification_requests')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('status', 'pending')
+        .maybeSingle();
+      if (!pending) {
+        const path = `${userId}/seed-placeholder.png`;
+        await db.storage.from(BUCKET_ID_DOCS).upload(path, PLACEHOLDER_PNG, { contentType: 'image/png', upsert: true });
+        const { error } = await db
+          .from('verification_requests')
+          .insert({ user_id: userId, id_type: 'PhilSys National ID', id_photo_path: path });
+        if (error) fail('verification request', error);
+      }
+    }
+    console.log(`  account ready: ${account.email} (${account.roles.join(', ') || account.status})`);
+  }
+
+  // The verified test resident is a 4Ps beneficiary, for testing the 4Ps audience and chat.
+  const { data: fourPs } = await db.from('assistance_programs').select('id').eq('slug', '4ps').maybeSingle();
+  const residentId = await findAuthUserByEmail('resident@brgy.test');
+  if (fourPs && residentId) {
+    const { error } = await db.from('assistance_beneficiaries').upsert(
+      { program_id: fourPs.id, user_id: residentId, beneficiary_no: '0037', tagged_by: superId.value },
+      { onConflict: 'program_id,user_id' },
+    );
+    if (error) fail('4Ps beneficiary', error);
+    console.log('  4Ps beneficiary tagged: resident@brgy.test');
+  }
+
+  // Directory: only add sample entries to offices that have none yet.
+  for (const [slug, entries] of Object.entries(DIRECTORY)) {
+    const office_id = officeId(slug);
+    const { count } = await db
+      .from('official_positions')
+      .select('id', { count: 'exact', head: true })
+      .eq('office_id', office_id);
+    if (count) continue;
+    const { error } = await db.from('official_positions').insert(
+      entries.map((e) => ({
+        office_id,
+        display_name: e.name,
+        position_title: e.title,
+        committee: e.committee ?? null,
+        sort_order: e.order,
+        term_start: '2026-01-01',
+        term_end: '2028-12-31',
+        created_by: superId.value,
+      })),
+    );
+    if (error) fail(`directory ${slug}`, error);
+    console.log(`  directory filled: ${slug}`);
+  }
+
+  // Sample posts, only when there are none yet.
+  const { count: postCount } = await db.from('posts').select('id', { count: 'exact', head: true });
+  if (!postCount) {
+    const { data: feeds } = await db.from('feeds').select('id, slug');
+    const feedId = (slug: string) => feeds?.find((f) => f.slug === slug)?.id;
+    const brgyAdmin = await findAuthUserByEmail('brgyadmin@brgy.test');
+    const skAdmin = await findAuthUserByEmail('skadmin@brgy.test');
+    const healthAdmin = await findAuthUserByEmail('healthadmin@brgy.test');
+    const inDays = (d: number) => new Date(Date.now() + d * 86400000).toISOString();
+    const posts = [
+      {
+        feed_id: feedId('all'), author_id: brgyAdmin, category: 'announcement', audience: 'public', is_pinned: true,
+        title: 'Barangay assembly this Saturday',
+        body: 'All residents are invited to the barangay assembly at the covered court, 8:00 AM. Agenda: budget report, clean-up drive and peace and order updates.',
+      },
+      {
+        feed_id: feedId('barangay'), author_id: brgyAdmin, category: 'advisory', audience: 'residents', for_all_barangay: true,
+        title: 'New barangay hall office hours',
+        body: 'Starting next week, the barangay hall is open Monday to Friday, 8:00 AM to 5:00 PM, and Saturday 8:00 AM to 12:00 NN.',
+      },
+      {
+        feed_id: feedId('sk'), author_id: skAdmin, category: 'event', audience: 'youth',
+        title: 'SK basketball league registration',
+        body: 'Registration for the SK inter-purok basketball league is open until the end of the month. Bring a copy of your birth certificate.',
+      },
+      {
+        feed_id: feedId('health'), author_id: healthAdmin, category: 'event', audience: 'public', for_all_barangay: true,
+        title: 'Free vaccination day',
+        body: 'Routine immunization for infants and children at the health center, Wednesday, 8:00 AM to 12:00 NN. Bring the child\'s baby book.',
+        expires_at: inDays(14),
+      },
+      {
+        feed_id: feedId('barangay'), author_id: brgyAdmin, category: 'announcement', audience: 'program', audience_program_id: fourPs?.id,
+        title: '4Ps payout schedule',
+        body: 'Payout for 4Ps beneficiaries: Saturday, 8:00 AM, at the gymnasium.\n\nWhat to bring:\n1. National ID\n2. 3 photocopies of your National ID, each with 3 signatures\n\nPlease come early and bring complete documents. Check your beneficiary number under Settings.',
+      },
+    ].filter((p) => p.feed_id && p.author_id && (p.audience !== 'program' || p.audience_program_id));
+    const { error } = await db.from('posts').insert(posts);
+    if (error) fail('posts', error);
+    console.log(`  sample posts added: ${posts.length}`);
+  }
+
+  console.log('\nSeed complete. All test accounts use SEED_PASSWORD.');
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

@@ -1,0 +1,50 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import multer from 'multer';
+import { env } from './env.js';
+import { HttpError } from './lib/errors.js';
+import { publicRouter } from './routes/public.js';
+import { meRouter } from './routes/me.js';
+import { adminRouter } from './routes/admin.js';
+import { officialsRouter } from './routes/officials.js';
+import { postsRouter } from './routes/posts.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  // Render and similar hosts sit behind one proxy; needed for real client IPs in rate limits and audit logs.
+  app.set('trust proxy', 1);
+  app.use(helmet());
+  app.use(cors({ origin: env.clientOrigins, credentials: false }));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter);
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Not found.' });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof HttpError) {
+      if (err.status >= 500) console.error(err, (err as { cause?: unknown }).cause);
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    if (err instanceof multer.MulterError) {
+      const message = err.code === 'LIMIT_FILE_SIZE' ? 'The file is too large.' : 'The upload could not be read.';
+      res.status(400).json({ error: message });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  });
+
+  return app;
+}

@@ -1,0 +1,220 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router';
+import { useAuth } from '../context/AuthContext';
+import { api, errorMessage } from '../lib/api';
+import { ageOn } from '../lib/age';
+import { fitPhoto } from '../lib/image';
+import { Alert, PageHeader, Spinner } from '../components/ui';
+
+const ID_TYPES = [
+  'PhilSys National ID',
+  "Driver's license",
+  'Passport',
+  'UMID / SSS / GSIS ID',
+  'Postal ID',
+  "Voter's ID or certification",
+  'PhilHealth ID',
+  'Senior Citizen or PWD ID',
+  'School ID',
+  'Proof of residency (utility bill, lease, barangay certificate)',
+  'Other valid ID',
+];
+
+export function OnboardingPage() {
+  const { me, bootstrap, refresh } = useAuth();
+  const navigate = useNavigate();
+  const existing = me?.profile;
+
+  const [fullName, setFullName] = useState(existing?.full_name ?? '');
+  const [birthdate, setBirthdate] = useState(existing?.birthdate ?? '');
+  const [sex, setSex] = useState<string>(existing?.sex ?? '');
+  const [purokId, setPurokId] = useState(existing?.purok_id ?? '');
+  const [address, setAddress] = useState(existing?.address ?? '');
+  const [phone, setPhone] = useState(existing?.phone ?? '');
+  const [idType, setIdType] = useState(me?.verification?.id_type ?? '');
+  const [idFile, setIdFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [guardianName, setGuardianName] = useState(existing?.guardian_name ?? '');
+  const [guardianConsent, setGuardianConsent] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [rules, setRules] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!idFile) return setPreview(null);
+    const url = URL.createObjectURL(idFile);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [idFile]);
+
+  if (!me || !bootstrap) return <Spinner />;
+  if (existing && existing.status !== 'rejected') return <Navigate to="/" replace />;
+
+  const { min_signup_age: minAge, minor_signup_age: minorAge } = bootstrap.settings;
+  const age = birthdate ? ageOn(birthdate) : null;
+  const lowest = minorAge ?? minAge;
+  const tooYoung = age !== null && age < lowest;
+  const isMinor = age !== null && !tooYoung && age < minAge;
+  const today = new Date().toISOString().slice(0, 10);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!idFile) return setError('Please add a photo of your valid ID or proof of residency.');
+    if (tooYoung) return setError(`You must be at least ${lowest} years old to sign up.`);
+    setBusy(true);
+    try {
+      const photo = await fitPhoto(idFile);
+      const form = new FormData();
+      form.set('full_name', fullName);
+      form.set('birthdate', birthdate);
+      form.set('sex', sex);
+      form.set('purok_id', purokId);
+      form.set('address', address);
+      form.set('phone', phone);
+      form.set('id_type', idType);
+      form.set('privacy_consent', String(privacy));
+      form.set('rules_consent', String(rules));
+      if (isMinor) {
+        form.set('guardian_name', guardianName);
+        form.set('guardian_consent', String(guardianConsent));
+      }
+      form.set('id_photo', photo, 'id.jpg');
+      await api('/me/onboarding', { method: 'POST', form });
+      await refresh();
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader
+        title={existing ? 'Update your details' : 'Complete your profile'}
+        subtitle="A Barangay Admin checks these details against barangay records before your account is verified."
+      />
+
+      {existing?.status === 'rejected' && (
+        <div className="mb-5">
+          <Alert tone="danger" title="Your last submission was not approved">
+            {existing.status_reason ?? 'Please check your details and upload a clearer ID photo.'}
+          </Alert>
+        </div>
+      )}
+
+      <form onSubmit={submit} className="card space-y-5">
+        {error && <Alert tone="danger">{error}</Alert>}
+
+        <fieldset className="space-y-4">
+          <legend className="mb-2 text-lg font-semibold">Your details</legend>
+          <div>
+            <label htmlFor="full_name" className="field-label">Full name (as written on your ID)</label>
+            <input id="full_name" required autoComplete="name" className="field-input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="birthdate" className="field-label">Birthdate</label>
+              <input id="birthdate" type="date" required max={today} className="field-input" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="sex" className="field-label">Sex</label>
+              <select id="sex" required className="field-input" value={sex} onChange={(e) => setSex(e.target.value)}>
+                <option value="">Choose…</option>
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+              </select>
+            </div>
+          </div>
+          {tooYoung && <Alert tone="warn">Residents must be at least {lowest} years old to sign up.</Alert>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="purok" className="field-label">Purok</label>
+              <select id="purok" required className="field-input" value={purokId} onChange={(e) => setPurokId(e.target.value)}>
+                <option value="">Choose…</option>
+                {bootstrap.puroks.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="phone" className="field-label">Phone number (optional)</label>
+              <input id="phone" type="tel" autoComplete="tel" inputMode="tel" className="field-input" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="address" className="field-label">Home address (house no., street, landmark)</label>
+            <input id="address" required autoComplete="street-address" className="field-input" value={address} onChange={(e) => setAddress(e.target.value)} />
+          </div>
+        </fieldset>
+
+        {isMinor && (
+          <fieldset className="space-y-3 rounded-lg border border-line p-4">
+            <legend className="px-1 font-semibold">Parent or guardian consent</legend>
+            <p className="text-sm text-muted">Residents under {minAge} need a parent's or guardian's consent to sign up.</p>
+            <div>
+              <label htmlFor="guardian" className="field-label">Parent or guardian's full name</label>
+              <input id="guardian" required className="field-input" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} />
+            </div>
+            <label className="flex min-h-11 items-start gap-3">
+              <input type="checkbox" required className="mt-1 h-5 w-5" checked={guardianConsent} onChange={(e) => setGuardianConsent(e.target.checked)} />
+              <span>My parent or guardian knows about and agrees to this account.</span>
+            </label>
+          </fieldset>
+        )}
+
+        <fieldset className="space-y-4">
+          <legend className="mb-2 text-lg font-semibold">Valid ID or proof of residency</legend>
+          <div>
+            <label htmlFor="id_type" className="field-label">Type of ID</label>
+            <select id="id_type" required className="field-input" value={idType} onChange={(e) => setIdType(e.target.value)}>
+              <option value="">Choose…</option>
+              {ID_TYPES.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="id_photo" className="field-label">Photo of the ID</label>
+            <input
+              id="id_photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              required
+              className="field-input file:mr-3 file:rounded file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:font-semibold"
+              onChange={(e) => setIdFile(e.target.files?.[0] ?? null)}
+            />
+            <p className="mt-1 text-sm text-muted">
+              Make sure your name and photo are readable. Only the Barangay Admin sees it, and it is deleted once your account is reviewed.
+            </p>
+            {preview && <img src={preview} alt="Preview of your ID photo" className="mt-3 max-h-56 rounded-lg border border-line" />}
+          </div>
+        </fieldset>
+
+        <fieldset className="space-y-3">
+          <legend className="mb-2 text-lg font-semibold">Consent</legend>
+          <label className="flex min-h-11 items-start gap-3">
+            <input type="checkbox" required className="mt-1 h-5 w-5" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
+            <span>
+              I have read the <Link to="/privacy" target="_blank" className="text-brand underline">privacy notice</Link> and agree that
+              the barangay collects and uses my details to verify that I live here, as allowed by the Data Privacy Act of 2012 (RA 10173).
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-3">
+            <input type="checkbox" required className="mt-1 h-5 w-5" checked={rules} onChange={(e) => setRules(e.target.checked)} />
+            <span>
+              I agree to follow the <Link to="/rules" target="_blank" className="text-brand underline">community rules</Link>.
+            </span>
+          </label>
+        </fieldset>
+
+        <button className="btn-primary w-full sm:w-auto" disabled={busy || tooYoung}>
+          {busy ? 'Sending…' : existing ? 'Send again for review' : 'Send for verification'}
+        </button>
+      </form>
+    </div>
+  );
+}

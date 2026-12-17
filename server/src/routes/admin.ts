@@ -1,0 +1,459 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { db, BUCKET_ID_DOCS } from '../supabase.js';
+import { ADMIN_ROLES, hasRole, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
+import { ageOn, todayIso } from '../lib/age.js';
+import { isoDate, optionalText, parse } from '../lib/validate.js';
+import { audit, notify } from '../lib/audit.js';
+
+export const adminRouter = Router();
+adminRouter.use('/admin', requireAuth, requireProfile);
+
+const anyAdmin = requireRole(...ADMIN_ROLES);
+const verifier = requireRole('barangay_admin');
+const superAdmin = requireRole('super_admin');
+
+const idParam = z.object({ id: z.uuid() });
+
+// ---------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------
+adminRouter.get('/admin/dashboard', anyAdmin, async (req, res) => {
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
+    const r = await q;
+    if (r.error) throw r.error;
+    return r.count ?? 0;
+  };
+  const head = { count: 'exact' as const, head: true };
+
+  const result: Record<string, number> = {
+    officials_listed: await count(db.from('official_positions').select('id', head)),
+  };
+
+  if (hasRole(req, 'barangay_admin')) {
+    const [pending, verified, newSignups, rejected, suspended] = await Promise.all([
+      count(db.from('verification_requests').select('id', head).eq('status', 'pending')),
+      count(db.from('profiles').select('id', head).eq('status', 'verified')),
+      count(db.from('profiles').select('id', head).gte('created_at', weekAgo)),
+      count(db.from('profiles').select('id', head).eq('status', 'rejected')),
+      count(db.from('profiles').select('id', head).eq('status', 'suspended')),
+    ]);
+    Object.assign(result, {
+      pending_verifications: pending,
+      verified_residents: verified,
+      new_signups_this_week: newSignups,
+      rejected_awaiting_resubmission: rejected,
+      suspended_accounts: suspended,
+    });
+  }
+  res.json(result);
+});
+
+// ---------------------------------------------------------------------
+// Resident verification (Barangay Admin)
+// ---------------------------------------------------------------------
+adminRouter.get('/admin/verifications', verifier, async (_req, res) => {
+  type Row = {
+    id: string;
+    id_type: string;
+    id_photo_path: string | null;
+    created_at: string;
+    profile: {
+      id: string;
+      full_name: string;
+      birthdate: string;
+      sex: string | null;
+      address: string;
+      phone: string | null;
+      email: string;
+      guardian_name: string | null;
+      puroks: { name: string } | null;
+    } | null;
+  };
+  const rows = check(
+    await db
+      .from('verification_requests')
+      .select(
+        'id, id_type, id_photo_path, created_at, profile:profiles!verification_requests_user_id_fkey(id, full_name, birthdate, sex, address, phone, email, guardian_name, puroks(name))',
+      )
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true })
+      .limit(100),
+  ) as unknown as Row[];
+
+  const paths = rows.map((r) => r.id_photo_path).filter((p): p is string => !!p);
+  const signed = paths.length
+    ? check(await db.storage.from(BUCKET_ID_DOCS).createSignedUrls(paths, 10 * 60))
+    : [];
+  const urlFor = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
+
+  res.json(
+    rows.map(({ id_photo_path, profile, ...r }) => ({
+      ...r,
+      id_photo_url: id_photo_path ? (urlFor.get(id_photo_path) ?? null) : null,
+      profile: profile && {
+        ...profile,
+        purok: profile.puroks?.name ?? null,
+        age: ageOn(profile.birthdate),
+        puroks: undefined,
+      },
+    })),
+  );
+});
+
+async function decide(requestId: string, reviewerId: string, decision: 'approved' | 'rejected', reason: string | null) {
+  const request = check(
+    await db
+      .from('verification_requests')
+      .update({ status: decision, reviewed_by: reviewerId, reviewed_at: new Date().toISOString(), reason, id_photo_path: null })
+      .eq('id', requestId)
+      .eq('status', 'pending')
+      .select('id, user_id')
+      .maybeSingle(),
+  ) as { id: string; user_id: string } | null;
+  return request;
+}
+
+adminRouter.post('/admin/verifications/:id/approve', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const before = check(
+    await db.from('verification_requests').select('id_photo_path').eq('id', id).maybeSingle(),
+  ) as { id_photo_path: string | null } | null;
+  const request = await decide(id, req.auth!.userId, 'approved', null);
+  if (!request) throw conflict('This request was already decided or no longer exists.');
+
+  check(
+    await db
+      .from('profiles')
+      .update({ status: 'verified', status_reason: null, verified_at: new Date().toISOString(), verified_by: req.auth!.userId })
+      .eq('id', request.user_id),
+  );
+  // Data Privacy Act: the ID photo is not needed once the account is verified.
+  if (before?.id_photo_path) await db.storage.from(BUCKET_ID_DOCS).remove([before.id_photo_path]);
+
+  await notify(
+    request.user_id,
+    'verification',
+    'Your account is verified',
+    'Welcome, kabarangay! Resident feeds, chats and requests are now open to you.',
+    request.id,
+  );
+  await audit(req, 'verification.approved', { type: 'profile', id: request.user_id }, { request_id: request.id });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/admin/verifications/:id/reject', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { reason } = parse(z.object({ reason: z.string().trim().min(5, 'Give a clear reason').max(500) }), req.body);
+  const before = check(
+    await db.from('verification_requests').select('id_photo_path').eq('id', id).maybeSingle(),
+  ) as { id_photo_path: string | null } | null;
+  const request = await decide(id, req.auth!.userId, 'rejected', reason);
+  if (!request) throw conflict('This request was already decided or no longer exists.');
+
+  check(await db.from('profiles').update({ status: 'rejected', status_reason: reason }).eq('id', request.user_id));
+  if (before?.id_photo_path) await db.storage.from(BUCKET_ID_DOCS).remove([before.id_photo_path]);
+
+  await notify(
+    request.user_id,
+    'verification',
+    'Your details need fixing',
+    `${reason} You can update your details and send them again.`,
+    request.id,
+  );
+  await audit(req, 'verification.rejected', { type: 'profile', id: request.user_id }, { request_id: request.id, reason });
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------
+// Accounts (Barangay Admin views and suspends; Super Admin manages roles)
+// ---------------------------------------------------------------------
+adminRouter.get('/admin/users', verifier, async (req, res) => {
+  const { q, status } = parse(
+    z.object({
+      q: z.string().trim().max(80).optional(),
+      status: z.enum(['pending', 'verified', 'rejected', 'suspended']).optional(),
+    }),
+    req.query,
+  );
+  let query = db
+    .from('profiles')
+    .select('id, full_name, email, status, created_at, puroks(name)')
+    .order('full_name')
+    .limit(100);
+  if (status) query = query.eq('status', status);
+  if (q) {
+    const safe = q.replace(/[%_,()\\]/g, ' ');
+    query = query.or(`full_name.ilike.%${safe}%,email.ilike.%${safe}%`);
+  }
+  type Row = { puroks: { name: string } | null; [k: string]: unknown };
+  const rows = check(await query) as unknown as Row[];
+  res.json(rows.map(({ puroks, ...r }) => ({ ...r, purok: puroks?.name ?? null })));
+});
+
+adminRouter.get('/admin/users/:id', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const [profile, roles, memberships, programs] = await Promise.all([
+    db.from('profiles').select('*, puroks(name)').eq('id', id).maybeSingle(),
+    db.from('user_roles').select('id, expires_at, created_at, roles(name, label)').eq('user_id', id),
+    db
+      .from('office_members')
+      .select('id, office_id, position_title, term_start, term_end, is_active, offices(name)')
+      .eq('user_id', id)
+      .order('term_start', { ascending: false }),
+    db
+      .from('assistance_beneficiaries')
+      .select('id, program_id, beneficiary_no, status, notes, created_at, assistance_programs(name, slug)')
+      .eq('user_id', id),
+  ]);
+  const p = check(profile) as ({ birthdate: string; puroks: { name: string } | null } & Record<string, unknown>) | null;
+  if (!p) throw notFound('Account not found.');
+  const { puroks, ...rest } = p;
+  res.json({
+    profile: { ...rest, purok: puroks?.name ?? null, age: ageOn(p.birthdate) },
+    roles: check(roles),
+    memberships: check(memberships),
+    programs: check(programs),
+  });
+});
+
+const roleSchema = z.object({
+  role: z.enum(['super_admin', 'barangay_admin', 'sk_admin', 'health_admin', 'tanod_admin']),
+  expires_at: isoDate.optional(),
+});
+
+adminRouter.post('/admin/users/:id/roles', superAdmin, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const input = parse(roleSchema, req.body);
+  const target = check(await db.from('profiles').select('id, status').eq('id', id).maybeSingle()) as {
+    status: string;
+  } | null;
+  if (!target) throw notFound('Account not found.');
+  if (target.status !== 'verified') throw badRequest('Only verified accounts can hold an admin role.');
+  const role = check(await db.from('roles').select('id').eq('name', input.role).single()) as { id: string };
+  check(
+    await db.from('user_roles').upsert(
+      {
+        user_id: id,
+        role_id: role.id,
+        granted_by: req.auth!.userId,
+        expires_at: input.expires_at ? `${input.expires_at}T23:59:59+08:00` : null,
+      },
+      { onConflict: 'user_id,role_id' },
+    ),
+  );
+  await audit(req, 'role.granted', { type: 'profile', id }, { role: input.role, expires_at: input.expires_at ?? null });
+  res.status(201).json({ ok: true });
+});
+
+adminRouter.delete('/admin/users/:id/roles/:role', superAdmin, async (req, res) => {
+  const { id, role } = parse(idParam.extend({ role: roleSchema.shape.role }), req.params);
+  if (id === req.auth!.userId && role === 'super_admin') {
+    throw forbidden('You cannot remove your own Super Admin role. Ask another Super Admin.');
+  }
+  const roleRow = check(await db.from('roles').select('id').eq('name', role).single()) as { id: string };
+  check(await db.from('user_roles').delete().eq('user_id', id).eq('role_id', roleRow.id));
+  await audit(req, 'role.revoked', { type: 'profile', id }, { role });
+  res.json({ ok: true });
+});
+
+const membershipSchema = z.object({
+  office_id: z.uuid(),
+  position_title: optionalText(80),
+  term_start: isoDate,
+  term_end: isoDate.optional(),
+});
+
+adminRouter.post('/admin/users/:id/memberships', superAdmin, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const input = parse(membershipSchema, req.body);
+  if (input.term_end && input.term_end < input.term_start) throw badRequest('The term cannot end before it starts.');
+  const target = check(await db.from('profiles').select('status').eq('id', id).maybeSingle()) as { status: string } | null;
+  if (!target) throw notFound('Account not found.');
+  if (target.status !== 'verified') throw badRequest('Only verified accounts can join an office.');
+  const { error } = await db.from('office_members').insert({ user_id: id, ...input, term_end: input.term_end ?? null });
+  if (error?.code === '23505') throw conflict('This person already has an active membership in that office.');
+  if (error) throw error;
+  await audit(req, 'membership.added', { type: 'profile', id }, input);
+  res.status(201).json({ ok: true });
+});
+
+adminRouter.post('/admin/memberships/:id/end', superAdmin, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const row = check(
+    await db
+      .from('office_members')
+      .update({ is_active: false, term_end: todayIso() })
+      .eq('id', id)
+      .eq('is_active', true)
+      .select('user_id, office_id')
+      .maybeSingle(),
+  ) as { user_id: string; office_id: string } | null;
+  if (!row) throw notFound('Active membership not found.');
+  await audit(req, 'membership.ended', { type: 'profile', id: row.user_id }, { membership_id: id, office_id: row.office_id });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/admin/users/:id/suspend', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { reason } = parse(z.object({ reason: z.string().trim().min(5).max(500) }), req.body);
+  if (id === req.auth!.userId) throw forbidden('You cannot suspend your own account.');
+  const targetRoles = check(await db.from('user_roles').select('id').eq('user_id', id)) as unknown[];
+  if (targetRoles.length && !hasRole(req, 'super_admin')) {
+    throw forbidden('Only the Super Admin can suspend an admin account.');
+  }
+  const row = check(
+    await db
+      .from('profiles')
+      .update({ status: 'suspended', status_reason: reason })
+      .eq('id', id)
+      .neq('status', 'suspended')
+      .select('id')
+      .maybeSingle(),
+  );
+  if (!row) throw conflict('Account not found or already suspended.');
+  await audit(req, 'account.suspended', { type: 'profile', id }, { reason });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/admin/users/:id/reinstate', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const row = check(
+    await db
+      .from('profiles')
+      .update({ status: 'verified', status_reason: null })
+      .eq('id', id)
+      .eq('status', 'suspended')
+      .select('id')
+      .maybeSingle(),
+  );
+  if (!row) throw conflict('Account not found or not suspended.');
+  await notify(id, 'account', 'Your account is active again', 'You can use the barangay system again.');
+  await audit(req, 'account.reinstated', { type: 'profile', id });
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------
+// Assistance programs (4Ps and others). Beneficiary status is sensitive:
+// Barangay Admin and Super Admin only.
+// ---------------------------------------------------------------------
+adminRouter.get('/admin/programs', verifier, async (_req, res) => {
+  const programs = check(
+    await db.from('assistance_programs').select('id, name, slug, agency, description, is_active').order('name'),
+  ) as { id: string }[];
+  const counts = check(
+    await db.from('assistance_beneficiaries').select('program_id').eq('status', 'active'),
+  ) as { program_id: string }[];
+  res.json(
+    programs.map((p) => ({ ...p, active_beneficiaries: counts.filter((c) => c.program_id === p.id).length })),
+  );
+});
+
+adminRouter.get('/admin/programs/:id/beneficiaries', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  type Row = {
+    profiles: { full_name: string; puroks: { name: string } | null } | null;
+    [k: string]: unknown;
+  };
+  const rows = check(
+    await db
+      .from('assistance_beneficiaries')
+      .select(
+        'id, user_id, beneficiary_no, status, notes, created_at, profiles!assistance_beneficiaries_user_id_fkey(full_name, puroks(name))',
+      )
+      .eq('program_id', id)
+      .order('status')
+      .order('beneficiary_no'),
+  ) as unknown as Row[];
+  res.json(
+    rows.map(({ profiles, ...r }) => ({
+      ...r,
+      full_name: profiles?.full_name ?? null,
+      purok: profiles?.puroks?.name ?? null,
+    })),
+  );
+});
+
+const tagSchema = z.object({
+  program_id: z.uuid(),
+  beneficiary_no: optionalText(40),
+  notes: optionalText(300),
+});
+
+adminRouter.post('/admin/users/:id/programs', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const input = parse(tagSchema, req.body);
+  const target = check(await db.from('profiles').select('status').eq('id', id).maybeSingle()) as { status: string } | null;
+  if (!target) throw notFound('Account not found.');
+  if (target.status !== 'verified') throw badRequest('Only verified residents can be tagged as beneficiaries.');
+  const program = check(
+    await db.from('assistance_programs').select('id, slug').eq('id', input.program_id).maybeSingle(),
+  ) as { slug: string } | null;
+  if (!program) throw notFound('Program not found.');
+  check(
+    await db.from('assistance_beneficiaries').upsert(
+      { user_id: id, ...input, status: 'active', tagged_by: req.auth!.userId },
+      { onConflict: 'program_id,user_id' },
+    ),
+  );
+  await audit(req, 'beneficiary.tagged', { type: 'profile', id }, { program: program.slug, beneficiary_no: input.beneficiary_no });
+  res.status(201).json({ ok: true });
+});
+
+adminRouter.post('/admin/beneficiaries/:id/status', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { status } = parse(z.object({ status: z.enum(['active', 'inactive']) }), req.body);
+  const row = check(
+    await db.from('assistance_beneficiaries').update({ status }).eq('id', id).select('user_id, program_id').maybeSingle(),
+  ) as { user_id: string; program_id: string } | null;
+  if (!row) throw notFound('Beneficiary entry not found.');
+  await audit(req, `beneficiary.${status === 'active' ? 'reactivated' : 'deactivated'}`, { type: 'profile', id: row.user_id }, {
+    program_id: row.program_id,
+  });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/admin/users/:id/parent', verifier, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { confirmed } = parse(z.object({ confirmed: z.boolean() }), req.body);
+  const row = check(
+    await db.from('profiles').update({ is_parent_guardian: confirmed }).eq('id', id).eq('status', 'verified').select('id').maybeSingle(),
+  );
+  if (!row) throw notFound('Verified account not found.');
+  if (confirmed) {
+    await notify(id, 'account', 'Parent or guardian confirmed', 'You will now get posts for parents and guardians.');
+  }
+  await audit(req, confirmed ? 'parent.confirmed' : 'parent.unconfirmed', { type: 'profile', id });
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------
+// Barangay settings (Super Admin)
+// ---------------------------------------------------------------------
+const settingsSchema = z.object({
+  barangay_name: z.string().trim().min(2).max(120),
+  municipality: optionalText(120),
+  province: optionalText(120),
+  punong_barangay_name: optionalText(120),
+  office_hotline: optionalText(60),
+  office_hours: optionalText(120),
+  min_signup_age: z.number().int().min(10).max(100),
+  minor_signup_age: z.number().int().min(10).max(100).nullable(),
+  youth_min_age: z.number().int().min(10).max(40),
+  youth_max_age: z.number().int().min(10).max(40),
+  senior_age: z.number().int().min(50).max(80),
+});
+
+adminRouter.put('/admin/settings', superAdmin, async (req, res) => {
+  const input = parse(settingsSchema, req.body);
+  if (input.minor_signup_age !== null && input.minor_signup_age > input.min_signup_age) {
+    throw badRequest('The minor sign-up age must not be higher than the minimum sign-up age.');
+  }
+  if (input.youth_min_age > input.youth_max_age) throw badRequest('The youth age range is reversed.');
+  check(await db.from('barangay_settings').update(input).eq('id', 1));
+  await audit(req, 'settings.updated', { type: 'barangay_settings', id: '1' }, input);
+  res.json({ ok: true });
+});
+

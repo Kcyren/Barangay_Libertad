@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+/* Semantic colors. High-contrast mode swaps these values. */
+@theme {
+  --color-canvas: #f6f7f5;
+  --color-surface: #ffffff;
+  --color-ink: #17201b;
+  --color-muted: #55615a;
+  --color-line: #d9dfdb;
+  --color-brand: #0f5132;
+  --color-brand-strong: #0a3a24;
+  --color-brand-soft: #e6f1eb;
+  --color-on-brand: #ffffff;
+  --color-warn: #8a5300;
+  --color-warn-soft: #fff4e0;
+  --color-danger: #a4161a;
+  --color-danger-soft: #fdecec;
+  --color-ok: #146c43;
+  --color-ok-soft: #e3f4ea;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html[data-contrast="high"] {
+  --color-canvas: #ffffff;
+  --color-surface: #ffffff;
+  --color-ink: #000000;
+  --color-muted: #1a1a1a;
+  --color-line: #000000;
+  --color-brand: #002b16;
+  --color-brand-strong: #000000;
+  --color-brand-soft: #ffffff;
+  --color-warn: #4a2c00;
+  --color-warn-soft: #ffffff;
+  --color-danger: #6b0000;
+  --color-danger-soft: #ffffff;
+  --color-ok: #003b1c;
+  --color-ok-soft: #ffffff;
+}
+
+/* Text size preference scales every rem-based size. */
+html[data-text-size="large"] { font-size: 112.5%; }
+html[data-text-size="xlarge"] { font-size: 125%; }
+
+html { background: var(--color-canvas); color: var(--color-ink); }
+body { font-family: var(--font-sans); line-height: 1.5; }
+
+:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+html[data-contrast="high"] a { text-decoration: underline; }
+
+@layer components {
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary { @apply bg-brand text-on-brand hover:bg-brand-strong; }
+  .btn-secondary { @apply border border-line bg-surface text-ink hover:bg-brand-soft; }
+  .btn-danger { @apply bg-danger text-white hover:opacity-90; }
+  .field-label { @apply mb-1 block text-sm font-semibold; }
+  .field-input {
+    @apply block min-h-11 w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink placeholder:text-muted;
+  }
+  .card { @apply rounded-xl border border-line bg-surface p-4 sm:p-5; }
+}
