@@ -274,7 +274,7 @@ async function main() {
         body: 'Payout for 4Ps beneficiaries: Saturday, 8:00 AM, at the gymnasium.\n\nWhat to bring:\n1. National ID\n2. 3 photocopies of your National ID, each with 3 signatures\n\nPlease come early and bring complete documents. Check your beneficiary number under Settings.',
       },
     ].filter((p) => p.feed_id && p.author_id && (p.audience !== 'program' || p.audience_program_id));
-    const { error } = await db.from('posts').insert(posts);
+    const { error } = await db.from('posts').insert(posts, { defaultToNull: false });
     if (error) fail('posts', error);
     console.log(`  sample posts added: ${posts.length}`);
   }
@@ -292,7 +292,7 @@ async function main() {
       { chat_id: chatId('youth'), sender_id: skAdmin, body: 'Hello, kabataan! SK announcements and activities will be shared here.' },
       { chat_id: chatId('all-officials'), sender_id: brgyAdmin, body: 'Coordination chat for all barangay officials, SK, Tanod and Health Center staff.' },
     ].filter((m) => m.chat_id && m.sender_id);
-    const { error } = await db.from('messages').insert(messages);
+    const { error } = await db.from('messages').insert(messages, { defaultToNull: false });
     if (error) fail('messages', error);
     console.log(`  welcome messages added: ${messages.length}`);
   }
