@@ -82,6 +82,7 @@ const AccountPage = lazy(() => import('./pages/AccountPage').then((m) => ({ defa
 const FundsPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsPage })));
 const ResidentIdPage = lazy(() => import('./pages/residentId/ResidentIdPage').then((m) => ({ default: m.ResidentIdPage })));
 const ResidentIdAdminPage = lazy(() => import('./pages/residentId/ResidentIdAdminPage').then((m) => ({ default: m.ResidentIdAdminPage })));
+const TeamPage = lazy(() => import('./pages/admin/TeamPage').then((m) => ({ default: m.TeamPage })));
 const FundsAdminPage = lazy(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsAdminPage })));
 const StatsPage = lazy(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage })));
 
@@ -183,6 +184,7 @@ export function App() {
             <Route path="admin/resident-ids" element={<RequireAuth><RequireRole roles={['barangay_admin']}><ResidentIdAdminPage /></RequireRole></RequireAuth>} />
             <Route path="admin/funds" element={<RequireAuth><RequireRole roles={['barangay_admin']}><FundsAdminPage /></RequireRole></RequireAuth>} />
             <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/team" element={<RequireAuth><RequireRole roles={['super_admin']}><TeamPage /></RequireRole></RequireAuth>} />
             <Route path="admin/settings" element={<RequireAuth><RequireRole roles={['super_admin']}><BarangaySettingsPage /></RequireRole></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

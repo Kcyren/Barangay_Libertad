@@ -293,6 +293,87 @@ adminRouter.delete('/admin/users/:id/roles/:role', superAdmin, async (req, res) 
   res.json({ ok: true });
 });
 
+// ---------------------------------------------------------------------
+// Team and roles: one page to add people by email and tick their roles
+// ---------------------------------------------------------------------
+const ROLE_NAMES = roleSchema.shape.role.options;
+type TeamRow = { user_id: string; expires_at: string | null; roles: { name: string; label: string } | null; profiles: { full_name: string; email: string; status: string } | null };
+
+async function superAdminCount(): Promise<number> {
+  const role = check(await db.from('roles').select('id').eq('name', 'super_admin').single()) as { id: string };
+  const rows = check(await db.from('user_roles').select('expires_at').eq('role_id', role.id)) as { expires_at: string | null }[];
+  return rows.filter((r) => !r.expires_at || Date.parse(r.expires_at) > Date.now()).length;
+}
+
+adminRouter.get('/admin/team', superAdmin, async (_req, res) => {
+  const [rows, roles] = await Promise.all([
+    db.from('user_roles').select('user_id, expires_at, roles(name, label), profiles!user_roles_user_id_fkey(full_name, email, status)'),
+    db.from('roles').select('name, label').order('name'),
+  ]);
+  const people = new Map<string, { id: string; full_name: string; email: string; status: string; roles: { name: string; label: string; expires_at: string | null }[] }>();
+  for (const r of check(rows) as unknown as TeamRow[]) {
+    if (!r.roles || !r.profiles) continue;
+    if (r.expires_at && Date.parse(r.expires_at) <= Date.now()) continue;
+    const p = people.get(r.user_id) ?? { id: r.user_id, ...r.profiles, roles: [] };
+    p.roles.push({ ...r.roles, expires_at: r.expires_at });
+    people.set(r.user_id, p);
+  }
+  const list = [...people.values()].sort((a, b) => Number(b.roles.some((x) => x.name === 'super_admin')) - Number(a.roles.some((x) => x.name === 'super_admin')) || a.full_name.localeCompare(b.full_name));
+  res.json({ members: list, roles: check(roles) });
+});
+
+const teamRolesSchema = z.object({
+  roles: z.array(z.enum(ROLE_NAMES)).max(ROLE_NAMES.length),
+  expires_at: isoDate.optional(),
+});
+
+async function setRoles(req: Parameters<typeof audit>[0], userId: string, wanted: string[], expiresAt?: string) {
+  const all = check(await db.from('roles').select('id, name')) as { id: string; name: string }[];
+  const current = check(await db.from('user_roles').select('role_id').eq('user_id', userId)) as { role_id: string }[];
+  const have = new Set(current.map((c) => all.find((r) => r.id === c.role_id)?.name).filter(Boolean) as string[]);
+  const want = new Set(wanted);
+  if (have.has('super_admin') && !want.has('super_admin')) {
+    if (userId === req.auth!.userId) throw forbidden('You cannot remove your own Super Admin role. Ask another Super Admin.');
+    if ((await superAdminCount()) <= 1) throw forbidden('There must always be at least one Super Admin.');
+  }
+  const add = [...want].filter((n) => !have.has(n));
+  const remove = [...have].filter((n) => !want.has(n));
+  for (const name of add) {
+    check(
+      await db.from('user_roles').upsert(
+        { user_id: userId, role_id: all.find((r) => r.name === name)!.id, granted_by: req.auth!.userId, expires_at: expiresAt ? `${expiresAt}T23:59:59+08:00` : null },
+        { onConflict: 'user_id,role_id' },
+      ),
+    );
+  }
+  if (remove.length) check(await db.from('user_roles').delete().eq('user_id', userId).in('role_id', remove.map((n) => all.find((r) => r.name === n)!.id)));
+  if (add.length || remove.length) await audit(req, 'role.team_changed', { type: 'profile', id: userId }, { added: add, removed: remove, expires_at: expiresAt ?? null });
+  return { add, remove };
+}
+
+/** Add a person by the email they signed up with, and give them roles. */
+adminRouter.post('/admin/team', superAdmin, async (req, res) => {
+  const input = parse(teamRolesSchema.extend({ email: z.email('Enter a valid email').transform((v) => v.trim().toLowerCase()) }), req.body);
+  if (!input.roles.length) throw badRequest('Tick at least one role.');
+  const target = check(await db.from('profiles').select('id, full_name, status').ilike('email', input.email).maybeSingle()) as { id: string; full_name: string; status: string } | null;
+  if (!target) throw notFound('No account uses this email yet. Ask the person to sign up and complete their profile first.');
+  if (target.status !== 'verified') throw badRequest(`${target.full_name}'s account is not verified yet. Verify it first under Verifications.`);
+  const { add } = await setRoles(req, target.id, input.roles, input.expires_at);
+  if (add.length) await notify(target.id, 'role', 'You were added to the barangay team', 'New pages are now in your Workspace menu. Please log out and in again if you do not see them.', null);
+  res.status(201).json({ ok: true, id: target.id });
+});
+
+/** Set exactly these roles (an empty list removes the person from the team). */
+adminRouter.put('/admin/team/:id/roles', superAdmin, async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const input = parse(teamRolesSchema, req.body);
+  const target = check(await db.from('profiles').select('id, status').eq('id', id).maybeSingle()) as { id: string; status: string } | null;
+  if (!target) throw notFound('Account not found.');
+  if (input.roles.length && target.status !== 'verified') throw badRequest('Only verified accounts can hold an admin role.');
+  await setRoles(req, id, input.roles, input.expires_at);
+  res.json({ ok: true });
+});
+
 const membershipSchema = z.object({
   office_id: z.uuid(),
   position_title: optionalText(80),

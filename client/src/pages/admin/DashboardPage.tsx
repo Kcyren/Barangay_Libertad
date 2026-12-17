@@ -75,6 +75,7 @@ export function DashboardPage() {
     (me?.managedOffices.length ?? 0) > 0 && { to: '/admin/officials', label: 'Officials directory' },
     hasRole('barangay_admin') && { to: '/admin/alerts', label: '⚠️ Emergency alert' },
     { to: '/admin/reports', label: 'Flagged content' },
+    hasRole('super_admin') && { to: '/admin/team', label: 'Team and roles' },
     hasRole('super_admin') && { to: '/admin/audit', label: 'Audit log' },
     hasRole('super_admin') && { to: '/admin/settings', label: 'Barangay settings' },
   ].filter(Boolean) as { to: string; label: string }[];

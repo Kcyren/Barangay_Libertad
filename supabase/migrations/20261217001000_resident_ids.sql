@@ -17,6 +17,8 @@
 -- and hand it over: nobody retypes anything.
 -- =====================================================================
 
+-- Safe to run again: everything below skips what already exists.
+
 insert into public.feature_flags (module_name, label) values ('resident_id', 'Barangay Resident ID')
 on conflict (module_name) do nothing;
 
@@ -27,7 +29,7 @@ alter table public.barangay_settings
 
 create sequence if not exists public.resident_id_seq;
 
-create table public.resident_id_applications (
+create table if not exists public.resident_id_applications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
   status text not null default 'pending'
@@ -80,16 +82,17 @@ create table public.resident_id_applications (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create trigger resident_id_applications_updated_at before update on public.resident_id_applications
+create or replace trigger resident_id_applications_updated_at before update on public.resident_id_applications
   for each row execute function public.set_updated_at();
-create index resident_id_applications_status_idx on public.resident_id_applications (status, created_at);
-create index resident_id_applications_user_idx on public.resident_id_applications (user_id, created_at desc);
+create index if not exists resident_id_applications_status_idx on public.resident_id_applications (status, created_at);
+create index if not exists resident_id_applications_user_idx on public.resident_id_applications (user_id, created_at desc);
 -- One open application per resident.
-create unique index resident_id_applications_one_open
+create unique index if not exists resident_id_applications_one_open
   on public.resident_id_applications (user_id)
   where status in ('pending', 'needs_changes', 'for_printing', 'printed');
 
 alter table public.resident_id_applications enable row level security;
+drop policy if exists "residents read their own ID applications" on public.resident_id_applications;
 create policy "residents read their own ID applications" on public.resident_id_applications
   for select using (auth.uid() = user_id);
 
