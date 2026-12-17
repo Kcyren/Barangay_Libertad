@@ -34,16 +34,21 @@ if (process.env.SEED_GMAIL && !gmail) {
   console.error('SEED_GMAIL must be a plain Gmail address like yourname@gmail.com (no + part).');
   process.exit(1);
 }
-/** superadmin -> yourname+brgy-superadmin@gmail.com, or superadmin@brgy.test without SEED_GMAIL. */
+/** Official accounts sign in as <handle>@barangaylibertad.local (a name only: it cannot receive mail). */
+export const OFFICIAL_DOMAIN = 'barangaylibertad.local';
+/** punongbarangay -> yourname+brgy-punongbarangay@gmail.com with SEED_GMAIL, else punongbarangay@barangaylibertad.local. */
 function seedEmail(tag: string): string {
-  return gmail ? `${gmail[1]}+brgy-${tag}@gmail.com` : `${tag}@brgy.test`;
+  return gmail ? `${gmail[1]}+brgy-${tag}@gmail.com` : `${tag}@${OFFICIAL_DOMAIN}`;
 }
-const legacyEmail = (tag: string) => `${tag}@brgy.test`;
+/** Addresses an account may have had before, so it is renamed instead of duplicated. */
+const legacyEmails = (a: SeedAccount) =>
+  [a.tag, ...(a.old ?? [])].flatMap((t) => [`${t}@brgy.test`, `${t}@${OFFICIAL_DOMAIN}`, ...(gmail ? [`${gmail[1]}+brgy-${t}@gmail.com`] : [])]);
 
 type SeedAccount = {
   key: string;
   email: string;
   tag: string;
+  old?: string[];
   full_name: string;
   birthdate: string;
   sex: 'male' | 'female';
@@ -52,16 +57,18 @@ type SeedAccount = {
   office?: { slug: string; position: string };
 };
 
+const account = (a: Omit<SeedAccount, 'email'>): SeedAccount => ({ ...a, email: seedEmail(a.tag) });
 const ACCOUNTS: SeedAccount[] = [
-  { key: 'super', email: seedEmail('superadmin'), tag: 'superadmin', full_name: 'Test Super Admin', birthdate: '1990-01-15', sex: 'female', status: 'verified', roles: ['super_admin'] },
-  { key: 'brgy', email: seedEmail('brgyadmin'), tag: 'brgyadmin', full_name: 'Test Punong Barangay', birthdate: '1975-04-02', sex: 'male', status: 'verified', roles: ['barangay_admin'], office: { slug: 'barangay', position: 'Punong Barangay' } },
-  { key: 'sk', email: seedEmail('skadmin'), tag: 'skadmin', full_name: 'Test SK Chairperson', birthdate: '2003-08-21', sex: 'female', status: 'verified', roles: ['sk_admin'], office: { slug: 'sk', position: 'SK Chairperson' } },
-  { key: 'health', email: seedEmail('healthadmin'), tag: 'healthadmin', full_name: 'Test Barangay Midwife', birthdate: '1985-11-30', sex: 'female', status: 'verified', roles: ['health_admin'], office: { slug: 'health', position: 'Midwife' } },
-  { key: 'tanod', email: seedEmail('tanod'), tag: 'tanod', full_name: 'Test Barangay Tanod', birthdate: '1980-06-10', sex: 'male', status: 'verified', roles: ['tanod_admin'], office: { slug: 'tanod', position: 'Chief Tanod' } },
-  { key: 'resident', email: seedEmail('resident'), tag: 'resident', full_name: 'Test Verified Resident', birthdate: '1995-03-12', sex: 'male', status: 'verified', roles: [] },
-  { key: 'vawc', email: seedEmail('vawcdesk'), tag: 'vawcdesk', full_name: 'Test VAWC Desk Officer', birthdate: '1988-02-14', sex: 'female', status: 'verified', roles: ['vawc_desk'] },
-  { key: 'pending', email: seedEmail('pending'), tag: 'pending', full_name: 'Test Pending Resident', birthdate: '1998-09-05', sex: 'female', status: 'pending', roles: [] },
+  account({ key: 'super', tag: 'admin', old: ['superadmin'], full_name: 'System Administrator', birthdate: '1990-01-15', sex: 'female', status: 'verified', roles: ['super_admin'] }),
+  account({ key: 'brgy', tag: 'punongbarangay', old: ['brgyadmin'], full_name: 'Punong Barangay', birthdate: '1975-04-02', sex: 'male', status: 'verified', roles: ['barangay_admin'], office: { slug: 'barangay', position: 'Punong Barangay' } }),
+  account({ key: 'sk', tag: 'skchair', old: ['skadmin'], full_name: 'SK Chairperson', birthdate: '2003-08-21', sex: 'female', status: 'verified', roles: ['sk_admin'], office: { slug: 'sk', position: 'SK Chairperson' } }),
+  account({ key: 'health', tag: 'midwife', old: ['healthadmin'], full_name: 'Barangay Midwife', birthdate: '1985-11-30', sex: 'female', status: 'verified', roles: ['health_admin'], office: { slug: 'health', position: 'Midwife' } }),
+  account({ key: 'tanod', tag: 'chieftanod', old: ['tanod'], full_name: 'Chief Tanod', birthdate: '1980-06-10', sex: 'male', status: 'verified', roles: ['tanod_admin'], office: { slug: 'tanod', position: 'Chief Tanod' } }),
+  account({ key: 'resident', tag: 'resident', full_name: 'Sample Resident', birthdate: '1995-03-12', sex: 'male', status: 'verified', roles: [] }),
+  account({ key: 'vawc', tag: 'vawcdesk', full_name: 'VAWC Desk Officer', birthdate: '1988-02-14', sex: 'female', status: 'verified', roles: ['vawc_desk'] }),
+  account({ key: 'pending', tag: 'pending', full_name: 'Sample Pending Resident', birthdate: '1998-09-05', sex: 'female', status: 'pending', roles: [] }),
 ];
+const emailOf = (key: string) => ACCOUNTS.find((a) => a.key === key)!.email;
 
 // Sample directory entries (names are placeholders: replace with your barangay's officials).
 const DIRECTORY: Record<string, { name: string; title: string; committee?: string; order: number }[]> = {
@@ -149,15 +156,15 @@ async function main() {
 
   for (const account of ACCOUNTS) {
     let userId = await findAuthUserByEmail(account.email);
-    if (!userId && gmail) {
-      // Move an earlier @brgy.test account to the Gmail address instead of making a duplicate.
-      const old = await findAuthUserByEmail(legacyEmail(account.tag));
-      if (old) {
-        const { error } = await db.auth.admin.updateUserById(old, { email: account.email, email_confirm: true });
-        if (error) fail(`move ${legacyEmail(account.tag)}`, error);
-        userId = old;
-        console.log(`  moved ${legacyEmail(account.tag)} -> ${account.email}`);
-      }
+    for (const legacy of userId ? [] : legacyEmails(account)) {
+      // Rename an earlier account (old @brgy.test or Gmail address) instead of making a duplicate.
+      const old = await findAuthUserByEmail(legacy);
+      if (!old) continue;
+      const { error } = await db.auth.admin.updateUserById(old, { email: account.email, email_confirm: true });
+      if (error) fail(`move ${legacy}`, error);
+      userId = old;
+      console.log(`  moved ${legacy} -> ${account.email}`);
+      break;
     }
     if (!userId) {
       const { data, error } = await db.auth.admin.createUser({
@@ -236,14 +243,14 @@ async function main() {
 
   // The verified test resident is a 4Ps beneficiary, for testing the 4Ps audience and chat.
   const { data: fourPs } = await db.from('assistance_programs').select('id').eq('slug', '4ps').maybeSingle();
-  const residentId = await findAuthUserByEmail(seedEmail('resident'));
+  const residentId = await findAuthUserByEmail(emailOf('resident'));
   if (fourPs && residentId) {
     const { error } = await db.from('assistance_beneficiaries').upsert(
       { program_id: fourPs.id, user_id: residentId, beneficiary_no: '0037', tagged_by: superId.value },
       { onConflict: 'program_id,user_id' },
     );
     if (error) fail('4Ps beneficiary', error);
-    console.log(`  4Ps beneficiary tagged: ${seedEmail('resident')}`);
+    console.log(`  4Ps beneficiary tagged: ${emailOf('resident')}`);
   }
 
   // Directory: only add sample entries to offices that have none yet.
@@ -275,9 +282,9 @@ async function main() {
   if (!postCount) {
     const { data: feeds } = await db.from('feeds').select('id, slug');
     const feedId = (slug: string) => feeds?.find((f) => f.slug === slug)?.id;
-    const brgyAdmin = await findAuthUserByEmail(seedEmail('brgyadmin'));
-    const skAdmin = await findAuthUserByEmail(seedEmail('skadmin'));
-    const healthAdmin = await findAuthUserByEmail(seedEmail('healthadmin'));
+    const brgyAdmin = await findAuthUserByEmail(emailOf('brgy'));
+    const skAdmin = await findAuthUserByEmail(emailOf('sk'));
+    const healthAdmin = await findAuthUserByEmail(emailOf('health'));
     const inDays = (d: number) => new Date(Date.now() + d * 86400000).toISOString();
     const posts = [
       {
@@ -317,8 +324,8 @@ async function main() {
   if (!messageCount) {
     const { data: chats } = await db.from('chats').select('id, slug');
     const chatId = (slug: string) => chats?.find((c) => c.slug === slug)?.id;
-    const brgyAdmin = await findAuthUserByEmail(seedEmail('brgyadmin'));
-    const skAdmin = await findAuthUserByEmail(seedEmail('skadmin'));
+    const brgyAdmin = await findAuthUserByEmail(emailOf('brgy'));
+    const skAdmin = await findAuthUserByEmail(emailOf('sk'));
     const messages = [
       { chat_id: chatId('kabarangay'), sender_id: brgyAdmin, body: 'Welcome to the Kabarangay chat! Please be respectful and follow the community rules. For emergencies, call the hotline.' },
       { chat_id: chatId('4ps'), sender_id: brgyAdmin, body: 'Welcome, 4Ps beneficiaries. Payout schedules and requirements will be posted here.' },
