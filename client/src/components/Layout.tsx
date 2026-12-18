@@ -5,6 +5,7 @@ import { useLang, LanguageToggle } from '../lib/i18n';
 import { NotificationBell } from './NotificationBell';
 import { EmergencyBanner } from './EmergencyBanner';
 import { OfflineBanner } from './OfflineBanner';
+import { useOfficeGroups } from '../lib/officeTools';
 import { inAppBrowser, platform, promptInstall, useInstall } from '../lib/install';
 
 // Line icons from the Barangay Libertad UI design.
@@ -172,9 +173,8 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
           {/* Office logins are not residents: their work first, then the public pages. No resident-only services. */}
           {heading(t('Office workspace', 'Opisina'))}
           <nav aria-label={t('Office workspace', 'Opisina')} className="grid gap-0.5">
-            {link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
-            {isAdmin && link('/admin/population', 'chart', t('Population', 'Populasyon'))}
-            {me?.roles.includes('super_admin') && link('/admin/team', 'users', t('Team and roles', 'Team at mga tungkulin'))}
+            {link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'), true)}
+            <OfficeGroupsNav onNavigate={onNavigate} />
             {link('/settings', 'settings', t('Account settings', 'Setting ng account'))}
           </nav>
           {heading(t('Public pages', 'Pampublikong pahina'))}
@@ -205,9 +205,8 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
           </nav>
           {heading('Workspace')}
           <nav aria-label="Workspace" className="grid gap-0.5">
-            {isAdmin && link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'))}
-            {isAdmin && link('/admin/population', 'chart', t('Population', 'Populasyon'))}
-            {me?.roles.includes('super_admin') && link('/admin/team', 'users', t('Team and roles', 'Team at mga tungkulin'))}
+            {isAdmin && link('/admin', 'grid', t('Office dashboard', 'Dashboard ng opisina'), true)}
+            {isAdmin && <OfficeGroupsNav onNavigate={onNavigate} />}
             {!isAdmin && (me?.memberOffices.length ?? 0) > 0 && link('/admin/inbox', 'inbox', 'Inbox')}
             {me?.profile && link('/settings', 'settings', 'Settings')}
             {link('/help', 'heart', t('Get help now', 'Humingi ng tulong'))}
@@ -432,6 +431,53 @@ function InstallBanner() {
       >
         ✕
       </button>
+    </div>
+  );
+}
+
+/** Office tools in the sidebar, in the same groups as the dashboard. Each group folds; the one holding the open page starts open. */
+function OfficeGroupsNav({ onNavigate }: { onNavigate: () => void }) {
+  const groups = useOfficeGroups();
+  const { pathname } = useLocation();
+  const current = groups.find((g) => g.tools.some((x) => pathname === x.to || pathname.startsWith(x.to + '/')))?.key ?? null;
+  const [open, setOpen] = useState<Set<string>>(() => new Set(current ? [current] : []));
+  useEffect(() => {
+    if (current) setOpen((o) => (o.has(current) ? o : new Set(o).add(current)));
+  }, [current]);
+  return (
+    <div className="grid gap-0.5">
+      {groups.map((g) => {
+        const isOpen = open.has(g.key);
+        return (
+          <div key={g.key}>
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}
+              className={`flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[0.86rem] font-semibold transition hover:bg-white/5 ${current === g.key ? 'text-white' : 'text-[#cfdae0]'}`}
+            >
+              <Icon name={g.icon} className="h-[17px] w-[17px]" />
+              <span className="flex-1">{g.title}</span>
+              <svg viewBox="0 0 24 24" className={`h-4 w-4 transition ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            {isOpen && (
+              <div className="mb-1 ml-[1.15rem] grid gap-0.5 border-l border-[#315063] pl-2.5">
+                {g.tools.map((x) => (
+                  <NavLink
+                    key={x.to}
+                    to={x.to}
+                    end
+                    onClick={onNavigate}
+                    className={({ isActive }) => `block rounded-lg px-2.5 py-1.5 text-[0.8rem] transition ${isActive ? 'bg-white font-semibold text-[#10263c]' : 'text-[#b6c5cd] hover:bg-white/5 hover:text-white'}`}
+                  >
+                    {x.label}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

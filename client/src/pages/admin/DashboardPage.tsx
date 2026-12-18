@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { Icon } from '../../components/Layout';
+import { useOfficeGroups } from '../../lib/officeTools';
+import { useLang } from '../../lib/i18n';
 
 type Counts = Partial<Record<
   | 'officials_listed'
@@ -24,7 +26,7 @@ type Counts = Partial<Record<
 >>;
 
 export function DashboardPage() {
-  const { hasRole, me } = useAuth();
+  const { me } = useAuth();
   const [counts, setCounts] = useState<Counts | null>(null);
   const [error, setError] = useState('');
 
@@ -32,111 +34,40 @@ export function DashboardPage() {
     api<Counts>('/admin/dashboard').then(setCounts).catch((e) => setError(errorMessage(e)));
   }, []);
 
-  const manages = (me?.managedOffices.length ?? 0) > 0;
-  const brgy = hasRole('barangay_admin');
-  const sup = hasRole('super_admin');
-  type Tool = { to: string; label: string; sub: string; icon: string } | false;
-  const groups: { title: string; sub: string; tools: Tool[] }[] = [
-    {
-      title: 'Residents and records',
-      sub: 'Who lives in the barangay, and their IDs',
-      tools: [
-        brgy && { to: '/admin/verifications', label: 'Verify residents', sub: 'Check new sign-ups', icon: 'shield' },
-        brgy && { to: '/admin/resident-ids', label: 'Resident IDs', sub: 'Approve, print and release', icon: 'file' },
-        { to: '/admin/population', label: 'Population', sub: 'Counts and residents list', icon: 'chart' },
-        brgy && { to: '/admin/users', label: 'Accounts', sub: 'Suspend or reinstate', icon: 'users' },
-        brgy && { to: '/admin/households', label: 'Households', sub: 'Families and members', icon: 'home' },
-        brgy && { to: '/admin/purok-leaders', label: 'Purok leaders', sub: 'Leaders per purok', icon: 'users' },
-        brgy && { to: '/admin/reverify', label: 'Address re-verification', sub: 'Proofs of address', icon: 'home' },
-        hasRole('barangay_admin', 'health_admin') && { to: '/admin/pets', label: 'Pets', sub: 'Registered pets and vaccines', icon: 'heart' },
-      ],
-    },
-    {
-      title: 'Requests and services',
-      sub: 'What residents ask the office for',
-      tools: [
-        manages && { to: '/admin/requests', label: 'Document requests', sub: 'Clearances, certificates', icon: 'file' },
-        manages && { to: '/admin/resident-reports', label: 'Resident reports', sub: 'Concerns and complaints', icon: 'flag' },
-        { to: '/admin/desk', label: 'Assisted desk', sub: 'Help walk-in residents', icon: 'users' },
-        brgy && { to: '/admin/request-types', label: 'Request types and fees', sub: 'What can be requested', icon: 'settings' },
-        brgy && { to: '/admin/pickup-slots', label: 'Pickup slots', sub: 'Claiming schedule', icon: 'grid' },
-        brgy && { to: '/admin/feedback', label: 'Service feedback', sub: 'Ratings from residents', icon: 'heart' },
-      ],
-    },
-    {
-      title: 'Programs and money',
-      sub: 'Assistance, distributions and funds',
-      tools: [
-        manages && { to: '/admin/distributions', label: 'Programs and distributions', sub: 'Relief and activities', icon: 'gift' },
-        brgy && { to: '/admin/programs', label: '4Ps and assistance programs', sub: 'Beneficiary lists', icon: 'gift' },
-        brgy && { to: '/admin/funds', label: 'Payments and funds', sub: 'Transparency board entries', icon: 'chart' },
-        manages && { to: '/admin/stats', label: 'Monthly summary', sub: 'Numbers for reports', icon: 'chart' },
-      ],
-    },
-    {
-      title: 'Posts and messages',
-      sub: 'Talking with the community',
-      tools: [
-        manages && { to: '/admin/posts/new', label: 'New post', sub: 'Announcement or event', icon: 'news' },
-        manages && { to: '/admin/posts', label: 'Posts', sub: 'Edit or remove posts', icon: 'news' },
-        { to: '/admin/inbox', label: 'Messages from residents', sub: 'Reply to residents', icon: 'inbox' },
-        manages && { to: '/admin/community', label: 'Community tools', sub: 'Polls, jobs, volunteers', icon: 'leaf' },
-        manages && { to: '/admin/officials', label: 'Officials directory', sub: 'Who is in each office', icon: 'users' },
-        { to: '/admin/reports', label: 'Flagged content', sub: 'Posts residents reported', icon: 'flag' },
-      ],
-    },
-    {
-      title: 'Safety',
-      sub: 'Emergencies and protection',
-      tools: [
-        brgy && { to: '/admin/alerts', label: 'Emergency alert', sub: 'Warn everyone, start check-in', icon: 'flag' },
-        !!me?.roles.includes('vawc_desk') && { to: '/admin/protection', label: 'Confidential desk', sub: 'VAWC and protection cases', icon: 'shield' },
-      ],
-    },
-    {
-      title: 'System',
-      sub: 'For the System Administrator',
-      tools: [
-        sup && { to: '/admin/team', label: 'Team and roles', sub: 'Who can do what', icon: 'users' },
-        sup && { to: '/admin/settings', label: 'Barangay settings', sub: 'Name, address, officials', icon: 'settings' },
-        sup && { to: '/admin/features', label: 'Optional modules', sub: 'Turn features on or off', icon: 'grid' },
-        sup && { to: '/admin/audit', label: 'Audit log', sub: 'Who did what, and when', icon: 'file' },
-        brgy && { to: '/admin/exports', label: 'Backups', sub: 'Download the records', icon: 'inbox' },
-      ],
-    },
-  ];
+  const groups = useOfficeGroups();
+  const { t } = useLang();
 
   const todo = counts
     ? ([
-        ['Requests to process', counts.pending_requests, '/admin/requests'],
-        ['Open resident reports', counts.open_resident_reports, '/admin/resident-reports'],
-        ['Unanswered messages', counts.open_messages, '/admin/inbox'],
-        ['Confidential requests', counts.open_protection, '/admin/protection'],
-        ['Pending verifications', counts.pending_verifications, '/admin/verifications'],
-        ['Address proofs to check', counts.reverify_submitted, '/admin/reverify'],
-        ['Job posts to check', counts.jobs_pending, '/admin/community?tab=jobs'],
-        ['Flagged content', counts.open_reports, '/admin/reports'],
+        [t('Requests to process', 'Hiling na ipoproseso'), counts.pending_requests, '/admin/requests'],
+        [t('Open resident reports', 'Bukas na ulat ng residente'), counts.open_resident_reports, '/admin/resident-reports'],
+        [t('Unanswered messages', 'Hindi pa nasasagot na mensahe'), counts.open_messages, '/admin/inbox'],
+        [t('Confidential requests', 'Kumpidensyal na hiling'), counts.open_protection, '/admin/protection'],
+        [t('Pending verifications', 'Naghihintay ng beripikasyon'), counts.pending_verifications, '/admin/verifications'],
+        [t('Address proofs to check', 'Patunay ng tirahan na susuriin'), counts.reverify_submitted, '/admin/reverify'],
+        [t('Job posts to check', 'Post ng trabaho na susuriin'), counts.jobs_pending, '/admin/community?tab=jobs'],
+        [t('Flagged content', 'Inireport na nilalaman'), counts.open_reports, '/admin/reports'],
       ] as [string, number | undefined, string][])
     : [];
   const overview = counts
     ? ([
-        ['Verified residents', counts.verified_residents],
-        ['New sign-ups this week', counts.new_signups_this_week],
-        ['Waiting for resubmission', counts.rejected_awaiting_resubmission],
-        ['Suspended accounts', counts.suspended_accounts],
-        ['Posts this week', counts.posts_this_week],
-        ['Officials listed', counts.officials_listed],
+        [t('Verified residents', 'Verified na residente'), counts.verified_residents],
+        [t('New sign-ups this week', 'Bagong nag-sign up ngayong linggo'), counts.new_signups_this_week],
+        [t('Waiting for resubmission', 'Naghihintay ng muling pagpasa'), counts.rejected_awaiting_resubmission],
+        [t('Suspended accounts', 'Naka-suspend na account'), counts.suspended_accounts],
+        [t('Posts this week', 'Post ngayong linggo'), counts.posts_this_week],
+        [t('Officials listed', 'Nakalistang opisyal'), counts.officials_listed],
       ] as [string, number | undefined][])
     : [];
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Office dashboard" subtitle={me?.profile?.full_name ? `Signed in as ${me.profile.full_name}` : undefined} />
+      <PageHeader title={t('Office dashboard', 'Dashboard ng opisina')} subtitle={me?.profile?.full_name ? t(`Signed in as ${me.profile.full_name}`, `Naka-sign in bilang ${me.profile.full_name}`) : undefined} />
       {error && <Alert tone="danger">{error}</Alert>}
       {!counts && !error && <Spinner />}
       {counts && (
         <section aria-labelledby="todo">
-          <h2 id="todo" className="mb-3 text-lg font-bold">Needs action</h2>
+          <h2 id="todo" className="mb-3 text-lg font-bold">{t('Needs action', 'Kailangang aksyunan')}</h2>
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
             {todo.filter(([, v]) => v !== undefined).map(([label, value, to]) => (
               <Link key={label} to={to} className={`card block p-3 sm:p-5 hover:bg-brand-soft ${value! > 0 ? 'border-l-4 border-l-warn' : ''}`}>
@@ -159,10 +90,9 @@ export function DashboardPage() {
       )}
 
       {groups.map((g) => {
-        const tools = g.tools.filter(Boolean) as Exclude<Tool, false>[];
-        if (!tools.length) return null;
+        const tools = g.tools;
         return (
-          <section key={g.title} aria-label={g.title}>
+          <section key={g.key} id={`group-${g.key}`} aria-label={g.title} className="scroll-mt-24">
             <h2 className="text-lg font-bold">{g.title}</h2>
             <p className="mb-3 text-sm text-muted">{g.sub}</p>
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
