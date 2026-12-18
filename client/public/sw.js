@@ -1,7 +1,7 @@
 // Small service worker: lets residents install the app and opens the last
 // loaded screens on a weak signal. API calls and Supabase are never cached,
 // so private data never sits in the cache.
-const CACHE = 'brgy-shell-v3';
+const CACHE = 'brgy-shell-v4';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/favicon.svg', '/manifest.webmanifest'])));
@@ -26,8 +26,11 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        // Only keep real files; never a 404 or an error page.
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
       })),
     );

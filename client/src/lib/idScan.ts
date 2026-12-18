@@ -1,3 +1,4 @@
+import { freshImport } from './freshImport';
 /**
  * Reads any ID on the resident's own device to fill in the Resident ID form.
  * Pictures and camera frames are never uploaded.
@@ -274,7 +275,7 @@ async function imageData(file: Blob, maxSide: number): Promise<ImageData> {
 }
 
 export async function readQr(file: Blob): Promise<string | null> {
-  const { default: jsQR } = await import('jsqr');
+  const { default: jsQR } = await freshImport(() => import('jsqr'));
   // Try a few sizes: phone photos are large, QR codes are small.
   for (const side of [1400, 2200, 900]) {
     const img = await imageData(file, side);
@@ -405,7 +406,7 @@ export async function scanId(files: Blob[], onStep: (msg: string, pct?: number) 
   }
 
   onStep('Reading the text on your ID…', 0);
-  const { createWorker } = await import('tesseract.js');
+  const { createWorker } = await freshImport(() => import('tesseract.js'));
   const worker = await createWorker('eng', 1, {
     logger: (m: { status: string; progress: number }) => {
       if (m.status === 'recognizing text') onStep('Reading the text on your ID…', Math.round(m.progress * 100));

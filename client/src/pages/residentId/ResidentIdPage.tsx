@@ -10,6 +10,7 @@ import { type CardSettings } from '../../components/ResidentIdCard';
 import { checkIdPhoto, type PhotoCheck } from '../../lib/idPhoto';
 import { readQr, readQrText, scanId, type IdKind, type ScanOutcome, type ScannedFields } from '../../lib/idScan';
 import { MessagesFromOffice } from '../../components/OfficeMessages';
+import { freshImport } from '../../lib/freshImport';
 import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, type IdApplication } from './shared';
 
 type Form = {
@@ -689,7 +690,7 @@ function ScannerCamera({ mode, onQr, onPhoto, onClose }: { mode: CameraMode; onQ
         if (!qr) return;
         const Detector = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
         const detector = Detector ? new Detector({ formats: ['qr_code'] }) : null;
-        const { default: jsQR } = await import('jsqr');
+        const { default: jsQR } = await freshImport(() => import('jsqr'));
         const tick = async () => {
           if (stopped) return;
           try {

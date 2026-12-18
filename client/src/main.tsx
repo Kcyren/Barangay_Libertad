@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './lib/install'; // catch the browser's install event as early as possible
 import { App } from './App';
 import { configError } from './lib/supabase';
+import { watchForUpdates } from './lib/freshImport';
+
+watchForUpdates();
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
