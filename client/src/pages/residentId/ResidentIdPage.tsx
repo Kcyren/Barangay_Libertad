@@ -1079,7 +1079,7 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
                 </label>
               </div>
             </div>
-            <div className="justify-self-center"><SampleArt kind="qr" /></div>
+            <div className="order-first justify-self-center md:order-none"><SampleArt kind="qr" /></div>
           </div>
         )}
 
@@ -1100,7 +1100,7 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
                 {busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}
               </button>
             </div>
-            <div className="justify-self-center md:pt-6"><SampleArt kind="camera" /></div>
+            <div className="order-first justify-self-center md:order-none md:pt-6"><SampleArt kind="camera" /></div>
           </div>
         )}
 
@@ -1121,7 +1121,7 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
                 {busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}
               </button>
             </div>
-            <div className="justify-self-center md:pt-6"><SampleArt kind="upload" /></div>
+            <div className="order-first justify-self-center md:order-none md:pt-6"><SampleArt kind="upload" /></div>
           </div>
         )}
       </div>
