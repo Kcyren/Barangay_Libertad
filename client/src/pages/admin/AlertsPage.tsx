@@ -4,6 +4,7 @@ import { api, errorMessage } from '../../lib/api';
 import { formatDateTime } from '../../lib/age';
 import type { ActiveAlerts } from '../../lib/types';
 import { Alert, PageHeader } from '../../components/ui';
+import { PhotoPicker, uploadPhotos } from '../../components/Photos';
 
 /** Punong Barangay / Barangay Admin: send an emergency alert to everyone. */
 export function AlertsPage() {
@@ -14,6 +15,8 @@ export function AlertsPage() {
   const [checkin, setCheckin] = useState(true);
   const [type, setType] = useState('typhoon');
   const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -28,10 +31,17 @@ export function AlertsPage() {
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ recipients: number; calamity_event_id: string | null }>('/alerts', {
+      const r = await api<{ post_id: string; recipients: number; calamity_event_id: string | null }>('/alerts', {
         method: 'POST',
         json: { title, body, hours: Number(hours), start_checkin: checkin, calamity_type: type },
       });
+      try {
+        await uploadPhotos(`/posts/${r.post_id}/attachments`, 'attachments', photos, setProgress);
+      } catch (err) {
+        setError(`The alert was sent, but the pictures could not be added: ${errorMessage(err)}`);
+      }
+      setProgress('');
+      setPhotos([]);
       setNotice(`Alert sent to ${r.recipients} residents.${r.calamity_event_id ? ' Calamity check-in started.' : ''}`);
       setTitle('');
       setBody('');
@@ -106,11 +116,12 @@ export function AlertsPage() {
             </select>
           </div>
         </div>
+        <PhotoPicker files={photos} onChange={setPhotos} label="Pictures (optional): map, evacuation route, flyer" />
         <label className="flex min-h-11 items-start gap-3">
           <input type="checkbox" className="mt-1 h-5 w-5" checked={checkin} onChange={(e) => setCheckin(e.target.checked)} />
           <span>Start calamity check-in: residents tap "We're safe" or "Need help", and officials see a live list by purok.</span>
         </label>
-        <button className="btn-danger" disabled={busy}>{busy ? 'Sending…' : 'Send emergency alert'}</button>
+        <button className="btn-danger" disabled={busy}>{busy ? progress || 'Sending…' : 'Send emergency alert'}</button>
       </form>
     </div>
   );

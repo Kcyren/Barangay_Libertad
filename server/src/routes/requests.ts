@@ -75,6 +75,8 @@ type DocRequest = {
   is_void: boolean;
   void_reason: string | null;
   created_at: string;
+  /** Parts to fix after a return (missing until migration 1500 is run). */
+  change_fields?: string[];
 };
 
 const STATUS_TEXT: Record<string, string> = {
@@ -176,6 +178,7 @@ async function present(req: Request, rows: DocRequest[], opts: { staff?: boolean
       fee_locked: r.fee_charged !== null,
       or_number: r.or_number,
       review_note: r.review_note,
+      change_fields: r.change_fields ?? [],
       issued_date: r.issued_date,
       valid_until: r.valid_until,
       verification_code: r.status === 'ready' || r.status === 'released' ? r.verification_code : null,
@@ -449,14 +452,37 @@ requestsRouter.post('/requests/:id/cancel', async (req, res) => {
   res.json({ ok: true });
 });
 
-/** After "Returned": the resident fixes the details and sends again. */
+/**
+ * After "Returned": the resident fixes the details and sends again. When staff
+ * named the parts to fix, only those are taken from the form; the rest stays.
+ */
 requestsRouter.post('/requests/:id/resubmit', upload.single('exemption_proof'), async (req, res) => {
   const { id } = parse(z.object({ id: z.uuid() }), req.params);
   const { r, type, own } = await loadRequestFor(req, id);
   if (!own) throw forbidden();
   if (r.status !== 'returned') throw conflict('Only returned requests can be sent again.');
-  const input = parse(createSchema, { ...req.body, request_type_id: type.id });
+  const only = new Set(r.change_fields ?? []);
+  const partial = only.size > 0;
+  const body = { ...req.body } as Record<string, unknown>;
+  if (partial) {
+    // Keep what was not asked about.
+    const sent = parseJson<Record<string, unknown>>(String(body.form_data ?? '{}'), 'The form');
+    const merged: Record<string, unknown> = { ...r.form_data };
+    for (const k of Object.keys(sent)) if (only.has(k)) merged[k] = sent[k];
+    body.form_data = JSON.stringify(merged);
+    if (!only.has('purposes')) {
+      body.purposes = JSON.stringify(r.purposes);
+      body.other_purpose = r.other_purpose ?? '';
+    }
+    if (!only.has('pickup_date')) body.preferred_pickup_date = r.preferred_pickup_date ?? '';
+    if (!only.has('exemption')) body.exemption_type_id = '';
+    else if (!body.exemption_type_id) body.exemption_type_id = r.exemption_type_id ?? ''; // new proof for the same exemption
+  }
+  const input = parse(createSchema, { ...body, request_type_id: type.id });
   const fields = await buildRequestFields(type, input, req.file, r.user_id);
+  const keepExemption = partial && !only.has('exemption');
+  const exemptionId = keepExemption ? r.exemption_type_id : fields.exemptionId;
+  const proofPath = keepExemption ? r.exemption_proof_path : (fields.proofPath ?? (fields.exemptionId === r.exemption_type_id ? r.exemption_proof_path : null));
   check(
     await db
       .from('document_requests')
@@ -465,16 +491,17 @@ requestsRouter.post('/requests/:id/resubmit', upload.single('exemption_proof'), 
         purposes: fields.purposes,
         other_purpose: fields.other,
         preferred_pickup_date: input.preferred_pickup_date ?? null,
-        exemption_type_id: fields.exemptionId,
-        exemption_proof_path: fields.proofPath ?? (fields.exemptionId === r.exemption_type_id ? r.exemption_proof_path : null),
-        exemption_status: fields.exemptionId ? 'claimed' : 'none',
+        exemption_type_id: exemptionId,
+        exemption_proof_path: proofPath,
+        exemption_status: exemptionId ? 'claimed' : 'none',
         status: 'submitted',
         review_note: null,
+        ...(r.change_fields !== undefined ? { change_fields: [] } : {}),
       })
       .eq('id', id),
   );
-  if (fields.proofPath && r.exemption_proof_path) await removeFiles(BUCKET, [r.exemption_proof_path]);
-  await event(id, req.auth!.userId, 'returned', 'submitted', 'Sent again by the resident.');
+  if (!keepExemption && fields.proofPath && r.exemption_proof_path) await removeFiles(BUCKET, [r.exemption_proof_path]);
+  await event(id, req.auth!.userId, 'returned', 'submitted', partial ? 'Fixed and sent again by the resident.' : 'Sent again by the resident.');
   res.json({ ok: true });
 });
 
@@ -518,11 +545,13 @@ const actionSchema = z.object({
   action: z.enum(['review', 'approve', 'return', 'deny', 'ready', 'note']),
   message: z.string().trim().max(1000).optional(),
   exemption: z.enum(['approve', 'reject']).optional(),
+  /** With return: only these parts are opened for the resident to fix. */
+  fields: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
 });
 
 requestsRouter.post('/manage/requests/:id/action', async (req, res) => {
   const { id } = parse(z.object({ id: z.uuid() }), req.params);
-  const { action, message, exemption } = parse(actionSchema, req.body);
+  const { action, message, exemption, fields } = parse(actionSchema, req.body);
   const { r, type, staff } = await loadRequestFor(req, id);
   if (!staff) throw forbidden();
   const me = req.auth!.userId;
@@ -547,6 +576,10 @@ requestsRouter.post('/manage/requests/:id/action', async (req, res) => {
   const next = { review: 'under_review', approve: 'approved', return: 'returned', deny: 'denied', ready: type.requires_pickup ? 'ready' : 'released' }[action];
   const update: Record<string, unknown> = { status: next, reviewed_by: me, reviewed_at: new Date().toISOString() };
   if (action === 'return' || action === 'deny') update.review_note = message;
+  if (action === 'return' && r.change_fields !== undefined) {
+    const known = new Set([...type.form_fields.map((f) => f.key), 'purposes', 'pickup_date', 'exemption']);
+    update.change_fields = [...new Set((fields ?? []).filter((k) => known.has(k)))];
+  }
 
   if (action === 'approve') {
     let exemptionStatus = r.exemption_status;
@@ -686,6 +719,80 @@ requestsRouter.post('/manage/requests/:id/print', async (req, res) => {
     issued_date: r.issued_date,
     valid_until: r.valid_until,
     reprint,
+  });
+});
+
+/**
+ * The filled-in paper (for example the Barangay Clearance form).
+ * The resident can print an advance copy any time before it is denied or
+ * cancelled: it has no signature and says it needs signing and the dry seal.
+ * The official copy, with the Punong Barangay's signature, is only for staff
+ * and only once the request is approved and ready. Official prints are logged.
+ */
+requestsRouter.get('/requests/:id/paper', async (req, res) => {
+  const { id } = parse(z.object({ id: z.uuid() }), req.params);
+  const wantsPrint = req.query.print === '1';
+  const { r, type, staff } = await loadRequestFor(req, id);
+  if (['denied', 'cancelled'].includes(r.status) || r.is_void) throw conflict('This request has no paper to print.');
+  const official = staff && ['ready', 'released'].includes(r.status);
+  const [settingsRes, personRes] = await Promise.all([
+    db.from('barangay_settings').select('barangay_name, municipality, province, punong_barangay_name, punong_barangay_signature_path').eq('id', 1).single(),
+    db.from('profiles').select('full_name, first_name, middle_name, last_name, suffix, birthdate, sex, address, civil_status, puroks(name)').eq('id', r.user_id).single(),
+  ]);
+  const st = check(settingsRes) as { barangay_name: string; municipality: string | null; province: string | null; punong_barangay_name: string | null; punong_barangay_signature_path: string | null };
+  const p = check(personRes) as unknown as { full_name: string; first_name: string | null; middle_name: string | null; last_name: string | null; suffix: string | null; birthdate: string; sex: string | null; address: string; civil_status: string | null; puroks: { name: string } | null };
+  // CYRENE JANE C. TEODOCIO style: middle name as an initial.
+  const name = (p.first_name && p.last_name
+    ? [p.first_name, p.middle_name ? `${p.middle_name.trim()[0]}.` : '', p.last_name, p.suffix ?? ''].filter(Boolean).join(' ')
+    : p.full_name
+  ).toUpperCase();
+  let signatureUrl: string | null = null;
+  if (official && st.punong_barangay_signature_path) {
+    signatureUrl = (await signedUrls('resident-ids', [st.punong_barangay_signature_path], 300)).get(st.punong_barangay_signature_path) ?? null;
+  }
+  if (official && wantsPrint) {
+    const prior = await db.from('document_prints').select('id', { count: 'exact', head: true }).eq('request_id', id);
+    const reprint = (prior.count ?? 0) > 0;
+    check(await db.from('document_prints').insert({ request_id: id, printed_by: req.auth!.userId, is_reprint: reprint }));
+    await audit(req, reprint ? 'request.reprinted' : 'request.printed', { type: 'document_request', id }, { request_number: r.request_number });
+  }
+  const purposes = [...r.purposes, ...(r.other_purpose ? [r.other_purpose] : [])].join(', ');
+  const values: Record<string, string> = {
+    ...r.form_data,
+    full_name: name,
+    age: String(ageOn(p.birthdate)),
+    sex: p.sex ?? '',
+    birthdate: longDate(p.birthdate),
+    address: p.address,
+    purok: p.puroks?.name ?? '',
+    civil_status: p.civil_status ? p.civil_status.replace('_', '-') : '',
+    purposes: purposes || 'whatever legal purpose it may serve',
+    issued_date: official ? longDate(r.issued_date) : '',
+    valid_until: official ? longDate(r.valid_until) : '',
+    barangay_name: st.barangay_name,
+    municipality: st.municipality ?? '',
+    province: st.province ?? '',
+    punong_barangay: st.punong_barangay_name ?? '',
+    request_number: r.request_number,
+  };
+  res.json({
+    layout: type.slug === 'clearance' ? 'clearance' : 'letter',
+    official,
+    status: r.status,
+    title: type.template_title ?? type.name.toUpperCase(),
+    body: type.template_body ? fill(type.template_body, values) : null,
+    settings: { barangay_name: st.barangay_name, municipality: st.municipality, province: st.province, punong_barangay_name: st.punong_barangay_name },
+    pb_signature_url: signatureUrl,
+    person: { name, age: ageOn(p.birthdate), sex: p.sex, birthdate: p.birthdate },
+    form_data: r.form_data,
+    purposes: r.purposes,
+    other_purpose: r.other_purpose,
+    purpose_options: type.purposes,
+    issued_date: official ? r.issued_date : null,
+    valid_until: official ? r.valid_until : null,
+    validity_days: type.validity_days,
+    request_number: r.request_number,
+    verification_code: official ? r.verification_code : null,
   });
 });
 

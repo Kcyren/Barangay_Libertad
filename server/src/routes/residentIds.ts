@@ -153,7 +153,7 @@ async function withUrls(rows: App[], opts: { staff: boolean }) {
     photo_url: urls.get(r.photo_path) ?? null,
     signature_url: r.signature_path ? (urls.get(r.signature_path) ?? null) : null,
     pb_signature_url:
-      opts.staff && s.punong_barangay_signature_path && r.punong_barangay_name && r.punong_barangay_name === s.punong_barangay_name
+      opts.staff && s.punong_barangay_signature_path && (!r.punong_barangay_name || r.punong_barangay_name === s.punong_barangay_name)
         ? (urls.get(s.punong_barangay_signature_path) ?? null)
         : null,
   }));

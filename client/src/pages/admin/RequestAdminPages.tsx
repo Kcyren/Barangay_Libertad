@@ -88,6 +88,7 @@ export function RequestManagePage() {
   const [checks, setChecks] = useState({ id_checked: false, fee_recorded: false, signed_and_thumbmarked: false, dry_seal_applied: false });
   const [orNumber, setOrNumber] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fixParts, setFixParts] = useState<string[]>([]);
   const load = useCallback(() => {
     api<ManageDetail>(`/requests/${id}`).then(setData).catch((e) => setError(errorMessage(e)));
   }, [id]);
@@ -97,7 +98,8 @@ export function RequestManagePage() {
     setBusy(true);
     setError('');
     try {
-      await api(`/manage/requests/${id}/action`, { method: 'POST', json: { action, message: message || undefined, exemption: exemption || undefined } });
+      await api(`/manage/requests/${id}/action`, { method: 'POST', json: { action, message: message || undefined, exemption: exemption || undefined, fields: action === 'return' ? fixParts : undefined } });
+      setFixParts([]);
       setMessage('');
       load();
     } catch (err) {
@@ -180,7 +182,25 @@ export function RequestManagePage() {
               <label className="flex items-center gap-2"><input type="radio" name="ex" checked={exemption === 'reject'} onChange={() => setExemption('reject')} /> Reject (regular fee)</label>
             </fieldset>
           )}
-          <Field id="a-msg" label="Message to the resident" hint="Required when returning or denying.">
+          <fieldset className="rounded-xl border border-line p-3">
+            <legend className="px-1 text-sm font-semibold">If you return it: which parts must be fixed?</legend>
+            <p className="mb-2 text-xs text-muted">Tick only what is wrong (for example a blurred picture). The resident fixes just those, not the whole form. Tick nothing to reopen the whole form.</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {[
+                ...data.type.form_fields.map((f) => [f.key, f.label] as const),
+                ...(data.type.purposes.length ? [['purposes', 'Purpose'] as const] : []),
+                ['pickup_date', 'Pickup date'] as const,
+                ...(r.exemption ? [['exemption', 'Proof for the fee exemption'] as const] : []),
+              ].map(([k, l]) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={fixParts.includes(k)} onChange={(e) => setFixParts((x) => (e.target.checked ? [...x, k] : x.filter((y) => y !== k)))} />
+                  {l}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted">Name, birthdate or address wrong? Those come from the resident's account: correct them in Accounts.</p>
+          </fieldset>
+          <Field id="a-msg" label="Message to the resident" hint="Required when returning or denying: say what to fix, or why it is denied.">
             <textarea id="a-msg" rows={2} maxLength={1000} className="field-input" value={message} onChange={(e) => setMessage(e.target.value)} />
           </Field>
           <div className="flex flex-wrap gap-2">
@@ -217,7 +237,8 @@ export function RequestManagePage() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {['ready', 'released'].includes(s) && <Link to={`/admin/requests/${id}/print`} className="btn-secondary">{data.prints.length ? 'Reprint' : 'Print'}</Link>}
+        {['ready', 'released'].includes(s) && <Link to={r.type?.slug === 'clearance' ? `/requests/${id}/paper` : `/admin/requests/${id}/print`} className="btn-secondary">{data.prints.length ? 'Reprint' : 'Print'}</Link>}
+        {!['denied', 'cancelled'].includes(s) && <Link to={`/requests/${id}/paper`} className="btn-secondary">{['ready', 'released'].includes(s) ? 'View the paper' : 'Preview the filled-in form'}</Link>}
         {s === 'released' && !r.is_void && <button className="btn-secondary text-danger" onClick={voidIt}>Mark void</button>}
       </div>
       {data.prints.length > 0 && <p className="text-sm text-muted">Printed {data.prints.length} time(s); last {formatDateTime(data.prints[data.prints.length - 1]!.created_at)}.</p>}

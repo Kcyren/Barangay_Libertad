@@ -181,6 +181,8 @@ async function getPost(id: string): Promise<PostRow | null> {
 
 async function assertCanManagePost(req: Request, post: PostRow) {
   const feed = (await loadFeeds()).find((f) => f.id === post.feed_id);
+  // Emergency alerts are sent from the Alerts page by any barangay admin.
+  if (feed && post.is_emergency && hasRole(req, 'barangay_admin')) return feed;
   if (!feed || !canManageOffice(req, feed.office_id)) throw forbidden('Only this feed\'s admin can do this.');
   return feed;
 }

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { ManagePhotos, PhotoPicker, uploadContentPhotos, usePhotos } from '../../components/Photos';
 import { downloadFile, Field, peso, ServiceStatus } from '../../components/services';
 import { REPORT_CATEGORIES, type ReportItem } from '../services/ReportPages';
 
@@ -159,6 +160,8 @@ function ProgramEditor({ initial, onDone }: { initial: { program: ProgramRow | n
     status: p?.status ?? 'open',
   });
   const [reqs, setReqs] = useState<Req[]>(initial.requirements);
+  const [pics, setPics] = useState<File[]>([]);
+  const ph = usePhotos('program', p ? [p.id] : []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
@@ -183,8 +186,10 @@ function ProgramEditor({ initial, onDone }: { initial: { program: ProgramRow | n
       requirements: reqs.filter((r) => r.item_text.trim().length >= 2),
     };
     try {
-      if (p) await api(`/manage/programs/${p.id}`, { method: 'PUT', json: body });
-      else await api('/manage/programs', { method: 'POST', json: body });
+      let id = p?.id;
+      if (id) await api(`/manage/programs/${id}`, { method: 'PUT', json: body });
+      else id = (await api<{ id: string }>('/manage/programs', { method: 'POST', json: body })).id;
+      await uploadContentPhotos('program', id, pics);
       onDone();
     } catch (err) {
       setError(errorMessage(err));
@@ -249,6 +254,8 @@ function ProgramEditor({ initial, onDone }: { initial: { program: ProgramRow | n
         ))}
         <button type="button" className="btn-secondary" onClick={() => setReqs((x) => [...x, { item_text: '', when_needed: 'bring_on_day' }])}>Add requirement</button>
       </fieldset>
+      {p && <div><p className="field-label">Pictures already added</p><ManagePhotos type="program" id={p.id} photos={ph.photos[p.id]} onChange={ph.reload} /></div>}
+      <PhotoPicker files={pics} onChange={setPics} label={p ? 'Add more pictures (optional)' : 'Pictures (optional): poster, venue, what will be given'} />
       <div className="flex flex-wrap gap-3">
         <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
         {p && p.status === 'open' && <button type="button" className="btn-secondary" onClick={announce}>Announce (post, group chat, notify)</button>}

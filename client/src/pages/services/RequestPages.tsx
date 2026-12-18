@@ -1,3 +1,4 @@
+import { DocumentPaper, PaperFrame, PaperPrintStyle, type PaperData } from '../../components/DocumentPaper';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../../lib/api';
@@ -40,6 +41,8 @@ export type RequestItem = {
   fee_locked: boolean;
   or_number: string | null;
   review_note: string | null;
+  /** Parts staff asked to fix; empty means the whole form. */
+  change_fields?: string[];
   issued_date: string | null;
   valid_until: string | null;
   verification_code: string | null;
@@ -387,6 +390,18 @@ export function RequestDetailPage() {
         </div>
       )}
 
+      {!['denied', 'cancelled'].includes(r.raw_status) && !r.is_void && (
+        <div className="card space-y-3 border-l-4 border-l-[#b99a64]">
+          <h2 className="text-lg font-semibold">Your filled-in form</h2>
+          <p className="text-sm text-muted">Your details are already on the paper. Choose one:</p>
+          <ol className="space-y-1.5 text-sm">
+            <li><b>1. Print it yourself</b> and bring it to the barangay hall when you are told it is approved, or on your pickup date, for the Punong Barangay's signature, the dry seal and the fee (if any).</li>
+            <li><b>2. Or just wait.</b> The barangay prints it for you, and you claim it on your schedule.</li>
+          </ol>
+          <Link to={`/requests/${r.id}/paper`} className="btn-primary">View and print my form</Link>
+        </div>
+      )}
+
       <div className="card space-y-2">
         <h2 className="text-lg font-semibold">Details</h2>
         {data.type.form_fields.map((f) => r.form_data[f.key] && <p key={f.key}><span className="font-semibold">{f.label}:</span> {r.form_data[f.key]}</p>)}
@@ -412,16 +427,25 @@ function ResubmitForm({ item, type, onDone }: { item: RequestItem; type: Detail[
   const [form, setForm] = useState<Record<string, string>>(item.form_data);
   const [purposes, setPurposes] = useState(item.purposes);
   const [other, setOther] = useState(item.other_purpose ?? '');
+  const [pickup, setPickup] = useState(item.preferred_pickup_date ?? '');
+  const [proof, setProof] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Only the parts staff named are open; with none named, the whole form is.
+  const only = item.change_fields ?? [];
+  const open = (k: string) => only.length === 0 || only.includes(k);
+  const labelOf = (k: string) => type.form_fields.find((f) => f.key === k)?.label ?? ({ purposes: 'Purpose', pickup_date: 'Preferred pickup date', exemption: 'Proof for the fee exemption' } as Record<string, string>)[k] ?? k;
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (open('exemption') && only.includes('exemption') && !proof) return setError('Add a new, clear picture of your proof.');
     setBusy(true);
     setError('');
     const data = new FormData();
     data.set('form_data', JSON.stringify(form));
     data.set('purposes', JSON.stringify(purposes));
     data.set('other_purpose', other);
+    if (pickup) data.set('preferred_pickup_date', pickup);
+    if (proof) data.set('exemption_proof', proof);
     try {
       await api(`/requests/${item.id}/resubmit`, { method: 'POST', form: data });
       onDone();
@@ -432,8 +456,11 @@ function ResubmitForm({ item, type, onDone }: { item: RequestItem; type: Detail[
   }
   return (
     <form onSubmit={submit} className="mt-3 space-y-3 text-ink">
+      {only.length > 0 && (
+        <p className="text-sm"><b>Fix only:</b> {only.map(labelOf).join(', ')}. Everything else stays as you sent it.</p>
+      )}
       {error && <p className="text-danger">{error}</p>}
-      {type.form_fields.map((f) => (
+      {type.form_fields.filter((f) => open(f.key)).map((f) => (
         <Field key={f.key} id={`rs-${f.key}`} label={f.label}>
           {f.type === 'select' ? (
             <select id={`rs-${f.key}`} className="field-input" value={form[f.key] ?? ''} onChange={(e) => setForm((x) => ({ ...x, [f.key]: e.target.value }))}>
@@ -445,7 +472,7 @@ function ResubmitForm({ item, type, onDone }: { item: RequestItem; type: Detail[
           )}
         </Field>
       ))}
-      {type.purposes.length > 0 && (
+      {type.purposes.length > 0 && open('purposes') && (
         <div className="flex flex-wrap gap-3">
           {type.purposes.map((p) => (
             <label key={p} className="flex items-center gap-2">
@@ -455,6 +482,16 @@ function ResubmitForm({ item, type, onDone }: { item: RequestItem; type: Detail[
           ))}
           <input aria-label="Other purpose" placeholder="Other purpose" className="field-input" value={other} onChange={(e) => setOther(e.target.value)} />
         </div>
+      )}
+      {only.includes('pickup_date') && (
+        <Field id="rs-pickup" label="Preferred pickup date">
+          <input id="rs-pickup" type="date" className="field-input max-w-xs" value={pickup} onChange={(e) => setPickup(e.target.value)} />
+        </Field>
+      )}
+      {only.includes('exemption') && (
+        <Field id="rs-proof" label="New picture of your proof" hint="Clear and readable, for example your school ID.">
+          <input id="rs-proof" type="file" accept="image/*,application/pdf" className="field-input" onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
+        </Field>
       )}
       <button className="btn-primary" disabled={busy}>{busy ? 'Sending…' : 'Send again'}</button>
     </form>
@@ -487,6 +524,63 @@ export function VerifyPage() {
         {data.valid_until && <p><span className="font-semibold">Valid until:</span> {formatDate(data.valid_until)}</p>}
       </div>
       <p className="text-sm text-muted">This page shows only what is needed to confirm the document. Compare the name with a valid ID.</p>
+    </div>
+  );
+}
+
+/**
+ * The filled-in paper. Residents see an advance copy to print and bring;
+ * staff see the official copy (with signature) once the request is ready.
+ */
+export function RequestPaperPage() {
+  const { id } = useParams();
+  const [data, setData] = useState<PaperData | null>(null);
+  const [error, setError] = useState('');
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    api<PaperData>(`/requests/${id}/paper`).then(setData).catch((e) => setError(errorMessage(e)));
+  }, [id]);
+
+  async function print() {
+    if (!data) return;
+    setPrinting(true);
+    try {
+      // Official prints are logged; the fresh call also renews the signature link.
+      if (data.official) setData(await api<PaperData>(`/requests/${id}/paper?print=1`));
+      await new Promise((r) => setTimeout(r, 400)); // let the signature image load
+      window.print();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPrinting(false);
+    }
+  }
+
+  if (error) return <Alert tone="danger">{error}</Alert>;
+  if (!data) return <Spinner />;
+  return (
+    <div className="space-y-4">
+      <PaperPrintStyle />
+      <PageHeader
+        title={data.official ? 'Official copy' : 'Your filled-in form'}
+        subtitle={`${data.title} · Request ${data.request_number}`}
+      />
+      {data.official ? (
+        <Alert tone="ok" title="Approved and ready">
+          This copy carries the Punong Barangay's signature. Apply the dry seal and have the resident sign and give a thumbmark when you release it. Every print is logged.
+        </Alert>
+      ) : (
+        <Alert tone="info" title="Advance copy">
+          Print this on A4 paper and bring it to the barangay hall with a valid ID. It becomes valid once the Punong Barangay signs it and the dry seal is applied. Pay the fee there, if there is one. Or wait, and the barangay will print it for you.
+        </Alert>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary" onClick={print} disabled={printing}>{printing ? 'Preparing…' : 'Print'}</button>
+        <button type="button" className="btn-secondary" onClick={() => window.history.back()}>Back</button>
+      </div>
+      <div className="mx-auto max-w-[794px]">
+        <PaperFrame><DocumentPaper d={data} /></PaperFrame>
+      </div>
     </div>
   );
 }

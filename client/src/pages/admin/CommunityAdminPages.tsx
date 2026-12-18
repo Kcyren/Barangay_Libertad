@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { ManagePhotos, PhotoPicker, uploadContentPhotos, usePhotos } from '../../components/Photos';
 import { downloadFile, Field, peso } from '../../components/services';
 import { useFeature, ProjectStatus } from '../community/CommunityPages';
 import { Scanner } from './ServiceAdminPages';
@@ -96,12 +97,14 @@ type EventRow = { id: string; office_id: string; title: string; description: str
 function EventsAdmin() {
   const { data, load } = useList<EventRow[]>('/events');
   const { run, box } = useRun(load);
+  const [pics, setPics] = useState<File[]>([]);
+  const ph = usePhotos('event', (data ?? []).map((x) => x.id));
   const [f, setF] = useState({ office_id: '', title: '', description: '', category: 'event', starts_at: '', ends_at: '', venue: '', is_facility_booking: false, audience: 'public' });
   const { me } = useAuth();
   const mine = new Set(me?.managedOffices.map((o) => o.id));
   function submit(e: FormEvent) {
     e.preventDefault();
-    void run(() => api('/manage/events', { method: 'POST', json: { ...f, starts_at: new Date(f.starts_at).toISOString(), ends_at: f.ends_at ? new Date(f.ends_at).toISOString() : null, venue: f.venue || null } })).then((ok) => ok && setF({ ...f, title: '', description: '', starts_at: '', ends_at: '' }));
+    void run(async () => { const row = await api<{ id: string }>('/manage/events', { method: 'POST', json: { ...f, starts_at: new Date(f.starts_at).toISOString(), ends_at: f.ends_at ? new Date(f.ends_at).toISOString() : null, venue: f.venue || null } }); await uploadContentPhotos('event', row.id, pics); setPics([]); ph.reload(); }).then((ok) => ok && setF({ ...f, title: '', description: '', starts_at: '', ends_at: '' }));
   }
   return (
     <div className="space-y-4">
@@ -117,12 +120,14 @@ function EventsAdmin() {
         <Field id="ev-aud" label="Who sees it"><select id="ev-aud" className="field-input" value={f.audience} onChange={(e) => setF({ ...f, audience: e.target.value })}><option value="public">Everyone</option><option value="residents">Verified residents</option></select></Field>
         <div className="sm:col-span-2"><Field id="ev-desc" label="Description"><textarea id="ev-desc" rows={2} className="field-input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
         <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={f.is_facility_booking} onChange={(e) => setF({ ...f, is_facility_booking: e.target.checked })} /> Facility booking (court or hall): blocks overlapping bookings at the same venue</label>
+        <div className="sm:col-span-2"><PhotoPicker files={pics} onChange={setPics} /></div>
         <button className="btn-primary sm:col-span-2 sm:w-fit">Add</button>
       </form>
       <ul className="space-y-2">
         {data?.map((e) => (
           <li key={e.id} className="card flex flex-wrap items-center justify-between gap-2">
             <span><span className="font-semibold">{e.title}</span><br /><span className="text-sm text-muted">{formatDateTime(e.starts_at)}{e.venue ? ` · ${e.venue}` : ''}{e.is_facility_booking ? ' · booking' : ''}</span></span>
+            {mine.has(e.office_id) && <ManagePhotos type="event" id={e.id} photos={ph.photos[e.id]} onChange={ph.reload} />}
             {mine.has(e.office_id) && <button className="btn-secondary text-danger" onClick={() => run(() => api(`/manage/events/${e.id}`, { method: 'DELETE' }), 'Removed.')}>Remove</button>}
           </li>
         ))}
@@ -257,6 +262,8 @@ function VolunteersAdmin() {
   const { run, box } = useRun(load);
   const [open, setOpen] = useState<string | null>(null);
   const [signups, setSignups] = useState<Signup[]>([]);
+  const [pics, setPics] = useState<File[]>([]);
+  const ph = usePhotos('volunteer', (data?.needs ?? []).map((x) => x.id));
   const [f, setF] = useState({ office_id: '', title: '', description: '', need_date: '', start_time: '', venue: '', slots: '', hours: '2' });
   async function view(id: string) {
     setOpen(id);
@@ -264,7 +271,7 @@ function VolunteersAdmin() {
   }
   function submit(e: FormEvent) {
     e.preventDefault();
-    void run(() => api('/manage/volunteers', { method: 'POST', json: { ...f, start_time: f.start_time || null, venue: f.venue || null, slots: f.slots ? Number(f.slots) : null, hours: Number(f.hours) } }), 'Posted.');
+    void run(async () => { const row = await api<{ id: string }>('/manage/volunteers', { method: 'POST', json: { ...f, start_time: f.start_time || null, venue: f.venue || null, slots: f.slots ? Number(f.slots) : null, hours: Number(f.hours) } }); await uploadContentPhotos('volunteer', row.id, pics); setPics([]); ph.reload(); }, 'Posted.');
   }
   return (
     <div className="space-y-4">
@@ -279,13 +286,14 @@ function VolunteersAdmin() {
         <Field id="vn-s" label="Slots"><input id="vn-s" type="number" min={1} className="field-input" value={f.slots} onChange={(e) => setF({ ...f, slots: e.target.value })} /></Field>
         <Field id="vn-h" label="Hours credited"><input id="vn-h" type="number" min={0.5} step={0.5} className="field-input" value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} /></Field>
         <div className="sm:col-span-3"><Field id="vn-desc" label="Details"><textarea id="vn-desc" rows={2} className="field-input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
+        <div className="sm:col-span-3"><PhotoPicker files={pics} onChange={setPics} /></div>
         <button className="btn-primary sm:w-fit">Post</button>
       </form>
       {data?.needs.filter((n) => n.can_manage).map((n) => (
         <div key={n.id} className="card space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span><span className="font-semibold">{n.title}</span> · {formatDate(n.need_date)} · {n.taken}{n.slots ? `/${n.slots}` : ''} signed up</span>
-            <button className="btn-secondary" onClick={() => view(n.id)}>Sign-ups</button>
+            <div className="flex flex-wrap gap-2"><ManagePhotos type="volunteer" id={n.id} photos={ph.photos[n.id]} onChange={ph.reload} /><button className="btn-secondary" onClick={() => view(n.id)}>Sign-ups</button></div>
           </div>
           {open === n.id && (
             <ul className="space-y-1 text-sm">
@@ -313,6 +321,8 @@ function AssembliesAdmin() {
   const [active, setActive] = useState<AssemblyRow | null>(null);
   const [code, setCode] = useState('');
   const [last, setLast] = useState('');
+  const [pics, setPics] = useState<File[]>([]);
+  const ph = usePhotos('assembly', (data ?? []).map((x) => x.id));
   const [f, setF] = useState({ office_id: '', title: '', kind: 'barangay', assembly_date: new Date().toISOString().slice(0, 10), venue: '' });
   const scan = useCallback(async (value: string) => {
     if (!active) return;
@@ -343,19 +353,20 @@ function AssembliesAdmin() {
         </div>
       ) : (
         <>
-          <form onSubmit={(e) => { e.preventDefault(); void run(() => api('/manage/assemblies', { method: 'POST', json: { ...f, venue: f.venue || null } }), 'Added.'); }} className="card grid gap-3 sm:grid-cols-4">
+          <form onSubmit={(e) => { e.preventDefault(); void run(async () => { const row = await api<{ id: string }>('/manage/assemblies', { method: 'POST', json: { ...f, venue: f.venue || null } }); await uploadContentPhotos('assembly', row.id, pics); setPics([]); ph.reload(); }, 'Added.'); }} className="card grid gap-3 sm:grid-cols-4">
             <OfficePicker value={f.office_id} onChange={(v) => setF((x) => ({ ...x, office_id: v }))} />
             <Field id="am-t" label="Title"><input id="am-t" required className="field-input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
             <Field id="am-k" label="Kind"><select id="am-k" className="field-input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="barangay">Barangay assembly</option><option value="kk">KK assembly</option><option value="seminar">Seminar</option><option value="other">Other</option></select></Field>
             <Field id="am-d" label="Date"><input id="am-d" type="date" className="field-input" value={f.assembly_date} onChange={(e) => setF({ ...f, assembly_date: e.target.value })} /></Field>
             <Field id="am-v" label="Venue"><input id="am-v" className="field-input" value={f.venue} onChange={(e) => setF({ ...f, venue: e.target.value })} /></Field>
+            <div className="sm:col-span-4"><PhotoPicker files={pics} onChange={setPics} /></div>
             <button className="btn-primary sm:w-fit">Add assembly</button>
           </form>
           <ul className="space-y-2">
             {data?.map((a) => (
               <li key={a.id} className="card flex flex-wrap items-center justify-between gap-2">
                 <span><span className="font-semibold">{a.title}</span> · {formatDate(a.assembly_date)} · {a.attendees} present</span>
-                <button className="btn-primary" onClick={() => { setActive(a); setLast(''); }}>Take attendance</button>
+                <div className="flex flex-wrap gap-2"><ManagePhotos type="assembly" id={a.id} photos={ph.photos[a.id]} onChange={ph.reload} /><button className="btn-primary" onClick={() => { setActive(a); setLast(''); }}>Take attendance</button></div>
               </li>
             ))}
           </ul>
@@ -377,12 +388,14 @@ function ProjectsAdmin() {
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
+  const [pics, setPics] = useState<File[]>([]);
+  const ph = usePhotos('project', (data ?? []).map((x) => x.id));
   if (!hasRole('barangay_admin')) return <Alert tone="info">Only the Barangay Admin manages projects.</Alert>;
   const body = () => ({ ...f, location: f.location || null, purok_id: f.purok_id || null, budget: f.budget ? Number(f.budget) : null, in_charge: f.in_charge || null, target_date: f.target_date || null });
   return (
     <div className="space-y-4">
       {box}
-      <form onSubmit={(e) => { e.preventDefault(); void run(() => (editing ? api(`/manage/projects/${editing}`, { method: 'PUT', json: body() }) : api('/manage/projects', { method: 'POST', json: body() }))).then((ok) => { if (ok) { setF(empty); setEditing(null); } }); }} className="card grid gap-3 sm:grid-cols-3">
+      <form onSubmit={(e) => { e.preventDefault(); void run(async () => { let id = editing; if (id) await api(`/manage/projects/${id}`, { method: 'PUT', json: body() }); else id = (await api<{ id: string }>('/manage/projects', { method: 'POST', json: body() })).id; await uploadContentPhotos('project', id, pics); setPics([]); ph.reload(); }).then((ok) => { if (ok) { setF(empty); setEditing(null); } }); }} className="card grid gap-3 sm:grid-cols-3">
         <h2 className="text-lg font-semibold sm:col-span-3">{editing ? 'Edit project' : 'New project'}</h2>
         <Field id="pj-t" label="Title"><input id="pj-t" required className="field-input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
         <Field id="pj-l" label="Location"><input id="pj-l" className="field-input" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
@@ -392,6 +405,7 @@ function ProjectsAdmin() {
         <Field id="pj-d" label="Target date"><input id="pj-d" type="date" className="field-input" value={f.target_date} onChange={(e) => setF({ ...f, target_date: e.target.value })} /></Field>
         <Field id="pj-s" label="Status" hint="Marking it done tells residents who reported linked problems."><select id="pj-s" className="field-input" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>{['planned', 'ongoing', 'done', 'delayed'].map((s) => <option key={s}>{s}</option>)}</select></Field>
         <div className="sm:col-span-2"><Field id="pj-desc" label="Description"><textarea id="pj-desc" rows={2} className="field-input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
+        <div className="sm:col-span-3"><PhotoPicker files={pics} onChange={setPics} label={editing ? 'Add more pictures (optional)' : 'Pictures (optional)'} /></div>
         <div className="flex gap-2 sm:col-span-3"><button className="btn-primary">{editing ? 'Save' : 'Add'}</button>{editing && <button type="button" className="btn-secondary" onClick={() => { setEditing(null); setF(empty); }}>Cancel</button>}</div>
       </form>
       <ul className="space-y-2">
@@ -400,6 +414,7 @@ function ProjectsAdmin() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span><span className="font-semibold">{p.title}</span> <ProjectStatus status={p.status} /><br /><span className="text-sm text-muted">{[p.location, p.budget !== null ? peso(p.budget) : null].filter(Boolean).join(' · ')}</span></span>
               <div className="flex gap-2">
+                <ManagePhotos type="project" id={p.id} photos={ph.photos[p.id]} onChange={ph.reload} />
                 <Link className="btn-secondary" to={`/community/projects/${p.id}`}>View</Link>
                 <button className="btn-secondary" onClick={() => { setEditing(p.id); setF({ title: p.title, description: p.description, location: p.location ?? '', purok_id: p.purok_id ?? '', budget: p.budget?.toString() ?? '', in_charge: p.in_charge ?? '', target_date: p.target_date ?? '', status: p.status }); }}>Edit</button>
               </div>
@@ -508,10 +523,12 @@ type JobRow = { id: string; kind: string; title: string; employer: string; descr
 function JobsAdmin() {
   const { data, load } = useList<{ jobs: JobRow[]; can_review: boolean }>('/manage/jobs');
   const { run, box } = useRun(load);
+  const [pics, setPics] = useState<File[]>([]);
+  const ph = usePhotos('job', (data?.jobs ?? []).map((x) => x.id));
   const [f, setF] = useState({ kind: 'job', title: '', employer: '', description: '', requirements: '', how_to_apply: '', deadline: '' });
   function submit(e: FormEvent) {
     e.preventDefault();
-    void run(() => api('/manage/jobs', { method: 'POST', json: { ...f, requirements: f.requirements || null, how_to_apply: f.how_to_apply || null, deadline: f.deadline || null } }), 'Sent for checking.');
+    void run(async () => { const row = await api<{ id: string }>('/manage/jobs', { method: 'POST', json: { ...f, requirements: f.requirements || null, how_to_apply: f.how_to_apply || null, deadline: f.deadline || null } }); await uploadContentPhotos('job', row.id, pics); setPics([]); ph.reload(); }, 'Sent for checking.');
   }
   return (
     <div className="space-y-4">
@@ -525,6 +542,7 @@ function JobsAdmin() {
         <Field id="jb-r" label="Requirements"><textarea id="jb-r" rows={2} className="field-input" value={f.requirements} onChange={(e) => setF({ ...f, requirements: e.target.value })} /></Field>
         <Field id="jb-h" label="How to apply"><textarea id="jb-h" rows={2} className="field-input" value={f.how_to_apply} onChange={(e) => setF({ ...f, how_to_apply: e.target.value })} /></Field>
         <Field id="jb-dl" label="Deadline"><input id="jb-dl" type="date" className="field-input" value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></Field>
+        <div className="sm:col-span-3"><PhotoPicker files={pics} onChange={setPics} label="Pictures (optional): poster or flyer" /></div>
         <button className="btn-primary sm:w-fit">Submit</button>
       </form>
       {!data && <Spinner />}
@@ -533,6 +551,7 @@ function JobsAdmin() {
           <li key={j.id} className="card space-y-2">
             <p><span className="font-semibold">{j.title}</span> · {j.employer} · <span className="capitalize">{j.status}</span>{j.deadline ? ` · until ${formatDate(j.deadline)}` : ''}</p>
             {j.description && <p className="text-sm">{j.description}</p>}
+            <ManagePhotos type="job" id={j.id} photos={ph.photos[j.id]} onChange={ph.reload} />
             {data.can_review && j.status === 'pending' && (
               <div className="flex flex-wrap gap-2">
                 <button className="btn-primary" onClick={() => run(() => api(`/manage/jobs/${j.id}/review`, { method: 'POST', json: { status: 'approved' } }), 'Approved.')}>Approve</button>

@@ -36,6 +36,7 @@ const PostsManagePage = lazy(() => import('./pages/admin/PostsManagePage').then(
 const ServicesPage = lazy(() => import('./pages/services/ServicesPage').then((m) => ({ default: m.ServicesPage })));
 const MyRequestsPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.MyRequestsPage })));
 const RequestDetailPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.RequestDetailPage })));
+const RequestPaperPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.RequestPaperPage })));
 const RequestFormPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.RequestFormPage })));
 const VerifyPage = lazy(() => import('./pages/services/RequestPages').then((m) => ({ default: m.VerifyPage })));
 const MyReportsPage = lazy(() => import('./pages/services/ReportPages').then((m) => ({ default: m.MyReportsPage })));
@@ -117,6 +118,7 @@ export function App() {
             <Route path="services/request/:slug" element={<RequireAuth><RequestFormPage /></RequireAuth>} />
             <Route path="requests" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
             <Route path="requests/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
+            <Route path="requests/:id/paper" element={<RequireAuth><RequestPaperPage /></RequireAuth>} />
             <Route path="verify/:code" element={<VerifyPage />} />
             <Route path="reports" element={<RequireAuth><MyReportsPage /></RequireAuth>} />
             <Route path="reports/new" element={<RequireAuth><ReportFormPage /></RequireAuth>} />

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { PhotoGallery, usePhotos } from '../../components/Photos';
 import { peso } from '../../components/services';
 import { SaverImage } from '../../components/SaverImage';
 
@@ -60,6 +61,7 @@ type EventItem = { id: string; title: string; description: string; category: str
 
 export function EventsPage() {
   const { data, error } = useLoad<EventItem[]>('/events');
+  const ph = usePhotos('event', (data ?? []).map((x) => x.id));
   const byMonth = new Map<string, EventItem[]>();
   for (const e of data ?? []) {
     const key = new Date(e.starts_at).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
@@ -76,7 +78,7 @@ export function EventsPage() {
           <h2 className="mb-2 text-lg font-semibold">{month}</h2>
           <ul className="space-y-2">
             {list.map((e) => (
-              <li key={e.id} className="card flex gap-4">
+              <li key={e.id} className="card space-y-3"><div className="flex gap-4">
                 <div className="w-14 shrink-0 text-center">
                   <p className="text-2xl font-bold">{new Date(e.starts_at).getDate()}</p>
                   <p className="text-xs uppercase text-muted">{new Date(e.starts_at).toLocaleDateString('en-PH', { weekday: 'short' })}</p>
@@ -85,7 +87,8 @@ export function EventsPage() {
                   <p className="font-semibold">{e.title}{e.is_facility_booking ? ' (facility booked)' : ''}</p>
                   <p className="text-sm text-muted">{new Date(e.starts_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}{e.ends_at ? ` – ${new Date(e.ends_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}` : ''}{e.venue ? ` · ${e.venue}` : ''}</p>
                   {e.description && <p className="mt-1 whitespace-pre-wrap text-sm">{e.description}</p>}
-                </div>
+                </div></div>
+                <PhotoGallery photos={ph.photos[e.id]} alt={e.title} />
               </li>
             ))}
           </ul>
@@ -213,6 +216,7 @@ type Need = { id: string; title: string; description: string; need_date: string;
 
 export function VolunteersPage() {
   const { data, error, load } = useLoad<{ needs: Need[]; my_hours: number }>('/volunteers');
+  const ph = usePhotos('volunteer', (data?.needs ?? []).map((x) => x.id));
   const [msg, setMsg] = useState('');
   async function act(id: string, kind: 'signup' | 'cancel') {
     setMsg('');
@@ -235,6 +239,7 @@ export function VolunteersPage() {
             <p className="font-semibold">{n.title}</p>
             <p className="text-sm text-muted">{formatDate(n.need_date)}{n.start_time ? ` · ${n.start_time}` : ''}{n.venue ? ` · ${n.venue}` : ''} · {n.hours} hour(s){n.slots ? ` · ${Math.max(0, n.slots - n.taken)} slot(s) left` : ''}</p>
             {n.description && <p className="whitespace-pre-wrap text-sm">{n.description}</p>}
+            <PhotoGallery photos={ph.photos[n.id]} alt={n.title} />
             {n.signed_up ? <button className="btn-secondary" onClick={() => act(n.id, 'cancel')}>Cancel sign-up</button> : <button className="btn-primary" disabled={!!n.slots && n.taken >= n.slots} onClick={() => act(n.id, 'signup')}>Sign up</button>}
           </li>
         ))}
@@ -247,6 +252,7 @@ type Job = { id: string; kind: string; title: string; employer: string; descript
 
 export function JobsPage() {
   const { data, error, load } = useLoad<Job[]>('/jobs');
+  const ph = usePhotos('job', (data ?? []).map((x) => x.id));
   const [onlySaved, setOnlySaved] = useState(false);
   async function save(j: Job) {
     await api(`/jobs/${j.id}/save`, { method: 'POST', json: { saved: !j.saved } }).catch(() => undefined);
@@ -273,6 +279,7 @@ export function JobsPage() {
             {j.description && <p className="whitespace-pre-wrap text-sm">{j.description}</p>}
             {j.requirements && <p className="whitespace-pre-wrap text-sm"><span className="font-semibold">Requirements:</span> {j.requirements}</p>}
             {j.how_to_apply && <p className="whitespace-pre-wrap text-sm"><span className="font-semibold">How to apply:</span> {j.how_to_apply}</p>}
+            <PhotoGallery photos={ph.photos[j.id]} alt={j.title} />
           </li>
         ))}
       </ul>
@@ -284,6 +291,7 @@ type Project = { id: string; title: string; description: string; location: strin
 
 export function ProjectsPage() {
   const { data, error } = useLoad<Project[]>('/projects');
+  const ph = usePhotos('project', (data ?? []).map((x) => x.id));
   return (
     <div className="space-y-4">
       <PageHeader title="Projects" />
@@ -294,7 +302,8 @@ export function ProjectsPage() {
         {data?.map((p) => (
           <li key={p.id}>
             <Link to={`/community/projects/${p.id}`} className="card flex flex-wrap items-center justify-between gap-2 hover:bg-brand-soft">
-              <div>
+              {ph.photos[p.id]?.[0] && <img src={ph.photos[p.id]![0]!.url} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
+              <div className="min-w-0 flex-1">
                 <p className="font-semibold">{p.title}</p>
                 <p className="text-sm text-muted">{[p.location, p.budget !== null ? peso(p.budget) : null, p.target_date ? `target ${formatDate(p.target_date)}` : null].filter(Boolean).join(' · ')}</p>
               </div>
@@ -315,6 +324,7 @@ export function ProjectStatus({ status }: { status: string }) {
 export function ProjectDetailPage() {
   const { id } = useParams();
   const { data, error } = useLoad<{ project: Project; updates: { id: string; note: string; photo_url: string | null; created_at: string }[]; linked_reports: number }>(`/projects/${id}`);
+  const ph = usePhotos('project', id ? [id] : []);
   if (!data) return error ? <Alert tone="danger">{error}</Alert> : <Spinner />;
   const p = data.project;
   return (
@@ -327,6 +337,7 @@ export function ProjectDetailPage() {
         {p.in_charge && <p><span className="font-semibold">In charge:</span> {p.in_charge}</p>}
         {p.target_date && <p><span className="font-semibold">Target date:</span> {formatDate(p.target_date)}</p>}
         {p.completed_at && <p><span className="font-semibold">Completed:</span> {formatDate(p.completed_at)}</p>}
+        <PhotoGallery photos={ph.photos[p.id]} alt={p.title} />
         {data.linked_reports > 0 && <p className="text-sm text-muted">{data.linked_reports} resident report(s) are linked to this project.</p>}
       </div>
       <h2 className="text-lg font-semibold">Progress</h2>

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { PhotoGallery, usePhotos } from '../../components/Photos';
 import { AssistedBanner, QrImage, ServiceStatus, useAssisted } from '../../components/services';
 
 export type ProgramInfo = {
@@ -77,6 +78,7 @@ export function ProgramDetailPage() {
   const [files, setFiles] = useState<Record<string, File>>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
+  const ph = usePhotos('program', id ? [id] : []);
   const load = useCallback(() => {
     api<Detail>(`/programs/${id}`).then(setData).catch((e) => setError(errorMessage(e)));
   }, [id]);
@@ -124,6 +126,7 @@ export function ProgramDetailPage() {
       {error && <Alert tone="danger">{error}</Alert>}
       {done && <Alert tone="ok">{done}</Alert>}
       {p.description && <p className="whitespace-pre-wrap">{p.description}</p>}
+      <PhotoGallery photos={ph.photos[p.id]} alt={p.title} />
       <div className="card space-y-1 text-sm">
         {p.claim_deadline && <p><span className="font-semibold">Register by:</span> {formatDateTime(p.claim_deadline)}{data.deadline_passed ? ' (passed)' : ''}</p>}
         {data.slots_left !== null && <p><span className="font-semibold">Slots left:</span> {data.slots_left}</p>}
