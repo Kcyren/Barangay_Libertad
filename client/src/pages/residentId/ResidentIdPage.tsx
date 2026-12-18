@@ -640,13 +640,32 @@ const ID_TYPES: { key: string; en: string; kind: IdKind; qr: boolean }[] = [
   { key: 'other', en: 'Other government ID', kind: 'other_id', qr: false },
 ];
 
-/** Live QR reading from the phone camera. Frames are read here and never sent anywhere. */
-function QrCamera({ onText, onClose }: { onText: (text: string) => void; onClose: () => void }) {
+type CameraMode = 'qr' | 'front' | 'back';
+
+/**
+ * Full-screen camera, like a payment app's scanner. In QR mode it reads
+ * codes live; in ID mode the person lines the card up in the frame and taps
+ * the shutter, and only the card area is kept. Frames stay on the device.
+ */
+function ScannerCamera({ mode, onQr, onPhoto, onClose }: { mode: CameraMode; onQr?: (text: string) => void; onPhoto?: (file: File) => void; onClose: () => void }) {
   const { t } = useLang();
   const video = useRef<HTMLVideoElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const track = useRef<MediaStreamTrack | null>(null);
   const [error, setError] = useState('');
-  const found = useRef(onText);
-  found.current = onText;
+  const [ready, setReady] = useState(false);
+  const [torch, setTorch] = useState<boolean | null>(null); // null: the camera has no light
+  const qr = mode === 'qr';
+  const found = useRef(onQr);
+  found.current = onQr;
+
+  // Lock the page behind the camera.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
   useEffect(() => {
     let stream: MediaStream | null = null;
     let stopped = false;
@@ -655,11 +674,17 @@ function QrCamera({ onText, onClose }: { onText: (text: string) => void; onClose
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('no-camera');
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         if (stopped) return;
         const v = video.current!;
         v.srcObject = stream;
         await v.play();
+        setReady(true);
+        const tr = stream.getVideoTracks()[0] ?? null;
+        track.current = tr;
+        const caps = (tr?.getCapabilities?.() ?? {}) as { torch?: boolean };
+        if (caps.torch) setTorch(false);
+        if (!qr) return;
         const Detector = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
         const detector = Detector ? new Detector({ formats: ['qr_code'] }) : null;
         const { default: jsQR } = await import('jsqr');
@@ -681,21 +706,21 @@ function QrCamera({ onText, onClose }: { onText: (text: string) => void; onClose
               if (text) {
                 stopped = true;
                 navigator.vibrate?.(60);
-                found.current(text);
+                found.current?.(text);
                 return;
               }
             }
           } catch {
             /* keep trying */
           }
-          timer = window.setTimeout(tick, 250);
+          timer = window.setTimeout(tick, 200);
         };
         void tick();
       } catch (e) {
         const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
         setError(denied
-          ? t('Camera permission was blocked. Allow the camera for this site in your browser settings, or upload a picture of the QR code instead.', 'Naka-block ang camera. Payagan ang camera sa browser settings, o mag-upload na lang ng litrato ng QR code.')
-          : t('No camera found. Upload a picture of the QR code instead.', 'Walang camera. Mag-upload na lang ng litrato ng QR code.'));
+          ? t('Camera permission was blocked. Allow the camera for this site in your browser settings, or close this and upload a picture instead.', 'Naka-block ang camera. Payagan ang camera sa browser settings, o isara ito at mag-upload na lang ng litrato.')
+          : t('No camera found. Close this and upload a picture instead.', 'Walang camera. Isara ito at mag-upload na lang ng litrato.'));
       }
     })();
     return () => {
@@ -703,32 +728,187 @@ function QrCamera({ onText, onClose }: { onText: (text: string) => void; onClose
       clearTimeout(timer);
       stream?.getTracks().forEach((tr) => tr.stop());
     };
-  }, [t]);
+  }, [qr, t]);
+
+  const toggleTorch = async () => {
+    const tr = track.current;
+    if (!tr || torch === null) return;
+    try {
+      await tr.applyConstraints({ advanced: [{ torch: !torch } as MediaTrackConstraintSet] });
+      setTorch(!torch);
+    } catch {
+      setTorch(null);
+    }
+  };
+
+  /** Keeps only what is inside the frame (plus a small margin), at full camera resolution. */
+  const shoot = () => {
+    const v = video.current;
+    const f = frame.current;
+    if (!v || !f || !v.videoWidth) return;
+    const vr = v.getBoundingClientRect();
+    const fr = f.getBoundingClientRect();
+    const scale = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight); // object-cover
+    const offX = (vr.width - v.videoWidth * scale) / 2;
+    const offY = (vr.height - v.videoHeight * scale) / 2;
+    const pad = 0.05;
+    let sx = (fr.left - vr.left - offX) / scale;
+    let sy = (fr.top - vr.top - offY) / scale;
+    let sw = fr.width / scale;
+    let sh = fr.height / scale;
+    sx -= sw * pad; sy -= sh * pad; sw *= 1 + 2 * pad; sh *= 1 + 2 * pad;
+    sx = Math.max(0, sx); sy = Math.max(0, sy);
+    sw = Math.min(v.videoWidth - sx, sw); sh = Math.min(v.videoHeight - sy, sh);
+    const c = document.createElement('canvas');
+    c.width = Math.round(sw);
+    c.height = Math.round(sh);
+    c.getContext('2d')!.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    navigator.vibrate?.(40);
+    c.toBlob((b) => b && onPhoto?.(new File([b], `id-${mode}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', 0.92);
+  };
+
+  const title = qr ? t('Scan the QR code', 'I-scan ang QR code') : mode === 'front' ? t('Front of your ID', 'Harap ng iyong ID') : t('Back of your ID', 'Likod ng iyong ID');
+  const hint = qr
+    ? t('Fit the QR code inside the square. It reads by itself.', 'Ilagay ang QR code sa loob ng kahon. Kusa itong babasahin.')
+    : t('Fit the whole card inside the frame, then tap the button.', 'Ipasok ang buong card sa frame, saka i-tap ang button.');
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-black">
-      {error ? (
-        <p className="bg-surface p-4 text-sm text-danger">{error}</p>
-      ) : (
-        <div className="relative aspect-[4/3] w-full">
-          <video ref={video} playsInline muted className="h-full w-full object-cover" />
-          <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
-            <div className="h-[58%] w-[58%] max-w-64 rounded-2xl border-4 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+    <div className="fixed inset-0 z-[90] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="relative z-10 flex items-center gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <button type="button" onClick={onClose} aria-label={t('Close', 'Isara')} className="grid h-10 w-10 place-items-center rounded-full bg-white/15 text-xl">✕</button>
+        <p className="flex-1 text-center text-base font-bold">{title}</p>
+        {torch !== null ? (
+          <button type="button" onClick={toggleTorch} aria-pressed={torch} aria-label={t('Flashlight', 'Flashlight')} className={`grid h-10 w-10 place-items-center rounded-full ${torch ? 'bg-[#f6c453] text-black' : 'bg-white/15'}`}>
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2h6v4l-2 3v13h-2V9L9 6z" /></svg>
+          </button>
+        ) : <span className="h-10 w-10" />}
+      </div>
+
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {error ? (
+          <div className="grid h-full place-items-center p-6">
+            <p className="max-w-sm rounded-2xl bg-white p-5 text-center text-sm text-danger">{error}</p>
           </div>
-          <p className="absolute inset-x-0 bottom-0 bg-black/55 px-3 py-2 text-center text-xs font-semibold text-white" aria-live="polite">
-            {t('Point the camera at the QR code on your ID. Hold still.', 'Itapat ang camera sa QR code ng ID. Huwag gumalaw.')}
-          </p>
-        </div>
-      )}
-      <button type="button" className="w-full bg-surface py-2.5 text-sm font-semibold text-brand" onClick={onClose}>{t('Close camera', 'Isara ang camera')}</button>
+        ) : (
+          <>
+            <video ref={video} playsInline muted className="absolute inset-0 h-full w-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
+              <div
+                ref={frame}
+                className={`relative shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] ${qr ? 'aspect-square w-[72vw] max-w-[320px] rounded-3xl' : 'aspect-[1.586] w-[88vw] max-w-[560px] rounded-2xl'}`}
+              >
+                {/* corner brackets */}
+                {['left-0 top-0 border-l-4 border-t-4 rounded-tl-3xl', 'right-0 top-0 border-r-4 border-t-4 rounded-tr-3xl', 'left-0 bottom-0 border-l-4 border-b-4 rounded-bl-3xl', 'right-0 bottom-0 border-r-4 border-b-4 rounded-br-3xl'].map((c) => (
+                  <span key={c} className={`absolute h-10 w-10 border-[#f6c453] ${c}`} />
+                ))}
+                {qr && ready && <span className="scan-line absolute inset-x-4 h-0.5 rounded-full bg-[#f6c453] shadow-[0_0_12px_#f6c453]" />}
+                {!qr && (
+                  <span className="absolute inset-0 grid place-items-center text-center text-xs font-semibold text-white/70">
+                    {mode === 'front' ? t('Photo side', 'Bahagi na may litrato') : t('Back side', 'Likod')}
+                  </span>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="relative z-10 px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 text-center">
+        <p className="mx-auto max-w-sm text-sm text-white/90" aria-live="polite">{hint}</p>
+        {!qr && !error && (
+          <button type="button" onClick={shoot} disabled={!ready} aria-label={t('Take the picture', 'Kunan ang litrato')} className="mx-auto mt-4 grid h-[72px] w-[72px] place-items-center rounded-full border-4 border-white disabled:opacity-40">
+            <span className="h-14 w-14 rounded-full bg-white" />
+          </button>
+        )}
+        {qr && <p className="mt-2 text-xs text-white/60">{t('Tip: tap the light if the room is dark.', 'Tip: i-tap ang ilaw kung madilim.')}</p>}
+      </div>
     </div>
+  );
+}
+
+/** Small drawings that show what each option expects. */
+function SampleArt({ kind }: { kind: 'qr' | 'camera' | 'upload' }) {
+  const card = (x: number, y: number, back = false) => (
+    <g>
+      <rect x={x} y={y} width="96" height="61" rx="6" fill="#fff" stroke="#c9d4da" strokeWidth="1.5" />
+      <rect x={x} y={y} width="96" height="12" rx="6" fill="#1a455d" />
+      {back ? (
+        <>
+          <rect x={x + 8} y={y + 20} width="44" height="4" rx="2" fill="#dfe6ea" />
+          <rect x={x + 8} y={y + 29} width="36" height="4" rx="2" fill="#dfe6ea" />
+          <rect x={x + 8} y={y + 38} width="40" height="4" rx="2" fill="#dfe6ea" />
+          <g transform={`translate(${x + 60} ${y + 18})`}>
+            <rect width="30" height="30" rx="2" fill="#fff" stroke="#152a3c" strokeWidth="1.2" />
+            {[[3, 3], [19, 3], [3, 19]].map(([a, b]) => <rect key={`${a}${b}`} x={a} y={b} width="8" height="8" fill="#152a3c" />)}
+            {[[14, 4], [15, 10], [21, 15], [14, 16], [18, 21], [24, 24], [13, 23], [25, 18]].map(([a, b]) => <rect key={`${a}-${b}`} x={a} y={b} width="3" height="3" fill="#152a3c" />)}
+          </g>
+        </>
+      ) : (
+        <>
+          <rect x={x + 7} y={y + 18} width="22" height="28" rx="2" fill="#e8eef1" />
+          <circle cx={x + 18} cy={y + 28} r="5" fill="#9fb2bd" />
+          <path d={`M${x + 10} ${y + 44}a8 7 0 0 1 16 0`} fill="#9fb2bd" />
+          <rect x={x + 36} y={y + 20} width="50" height="5" rx="2.5" fill="#152a3c" />
+          <rect x={x + 36} y={y + 30} width="40" height="4" rx="2" fill="#dfe6ea" />
+          <rect x={x + 36} y={y + 38} width="46" height="4" rx="2" fill="#dfe6ea" />
+          <rect x={x + 36} y={y + 46} width="30" height="4" rx="2" fill="#dfe6ea" />
+        </>
+      )}
+    </g>
+  );
+  const corners = (x: number, y: number, w: number, h: number) => (
+    <path d={`M${x} ${y + 10}v-10h10M${x + w - 10} ${y}h10v10M${x} ${y + h - 10}v10h10M${x + w - 10} ${y + h}h10v-10`} fill="none" stroke="#b99a64" strokeWidth="3" strokeLinecap="round" />
+  );
+  return (
+    <svg viewBox="0 0 220 90" className="h-auto w-full max-w-[260px]" role="img" aria-label="Sample">
+      {kind === 'qr' && (
+        <>
+          {card(20, 14, true)}
+          {corners(74, 26, 42, 42)}
+          <text x="140" y="38" fontSize="9" fill="#33505f" fontWeight="700">QR code</text>
+          <text x="140" y="50" fontSize="8" fill="#6b7f8a">usually on</text>
+          <text x="140" y="60" fontSize="8" fill="#6b7f8a">the back</text>
+        </>
+      )}
+      {kind === 'camera' && (
+        <>
+          {card(14, 16)}
+          {corners(8, 10, 108, 73)}
+          {card(124, 16, true)}
+          <text x="62" y="9" fontSize="8" textAnchor="middle" fill="#6b7f8a">1 · front</text>
+          <text x="172" y="9" fontSize="8" textAnchor="middle" fill="#6b7f8a">2 · back</text>
+        </>
+      )}
+      {kind === 'upload' && (
+        <>
+          <rect x="18" y="8" width="88" height="76" rx="8" fill="#f1f4f5" stroke="#c9d4da" />
+          {card(22, 16)}
+          <path d="M150 62V30m0 0-12 12m12-12 12 12" stroke="#1a455d" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="128" y="68" width="44" height="6" rx="3" fill="#1a455d" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function Guide({ tips }: { tips: string[] }) {
+  return (
+    <ul className="space-y-1.5 text-xs text-ink">
+      {tips.map((tip) => (
+        <li key={tip} className="flex gap-2">
+          <span aria-hidden className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-ok-soft text-[0.6rem] font-bold text-ok">✓</span>
+          <span>{tip}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void }) {
   const { t } = useLang();
   const [type, setType] = useState('national_id');
-  const [camera, setCamera] = useState(false);
+  const [method, setMethod] = useState<'qr' | 'camera' | 'upload'>('qr');
+  const [camera, setCamera] = useState<CameraMode | null>(null);
   const [front, setFront] = useState<File | null>(null);
   const [back, setBack] = useState<File | null>(null);
   const [step, setStep] = useState('');
@@ -743,16 +923,18 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
     blood_type: t('Blood type', 'Blood type'), weight: t('Weight', 'Timbang'), height: t('Height', 'Taas'), tin: 'TIN',
   };
 
+  const reset = () => { setError(''); setResult(null); };
+
   const apply = (res: ScanOutcome) => {
     if (res.linkOnly) {
-      setError(t('This QR code only has a web link, not your details. Use "Read the printed text" below instead.', 'Link lang ang laman ng QR code, wala ang iyong detalye. Gamitin ang "Basahin ang nakasulat" sa ibaba.'));
+      setError(t('This QR code only has a web link, not your details. Use "Scan the ID" or "Upload pictures" instead.', 'Link lang ang laman ng QR code, wala ang iyong detalye. Gamitin ang "I-scan ang ID" o "Mag-upload".'));
       return;
     }
     const keys = (Object.keys(res.fields) as (keyof ScannedFields)[]).filter((k) => res.fields[k]);
     if (!keys.length) {
       setError(res.usedQr
-        ? t('The QR code was read, but it has no details we can use. Use "Read the printed text" below, or type them in.', 'Nabasa ang QR code pero walang magagamit na detalye. Gamitin ang "Basahin ang nakasulat" sa ibaba, o i-type.')
-        : t('We could not read the details. Try a brighter, straight picture, or type them in.', 'Hindi mabasa ang detalye. Subukan ang mas maliwanag at tuwid na litrato, o i-type na lang.'));
+        ? t('The QR code was read, but it has no details we can use. Use "Scan the ID" instead, or type them in.', 'Nabasa ang QR code pero walang magagamit na detalye. Gamitin ang "I-scan ang ID", o i-type.')
+        : t('We could not read the details. Try again in brighter light with the card filling the frame, or type them in.', 'Hindi mabasa ang detalye. Subukan muli sa mas maliwanag na lugar at punuin ng card ang frame, o i-type na lang.'));
       return;
     }
     onFill(res.fields, idType.kind);
@@ -760,21 +942,20 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
   };
 
   const onQrText = useCallback((text: string) => {
-    setCamera(false);
-    setError('');
+    setCamera(null);
+    reset();
     apply(readQrText(text));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, t]);
 
   const qrFromPicture = async (file: File | undefined) => {
     if (!file) return;
-    setError('');
-    setResult(null);
+    reset();
     setBusy(true);
     setStep(t('Looking for a QR code…', 'Hinahanap ang QR code…'));
     try {
       const text = await readQr(file);
-      if (!text) setError(t('No QR code found in that picture. Take it closer and straight, or use the camera.', 'Walang nakitang QR code. Kunan nang mas malapit at tuwid, o gamitin ang camera.'));
+      if (!text) setError(t('No QR code found in that picture. Take it closer and straight, or use the scanner.', 'Walang nakitang QR code. Kunan nang mas malapit at tuwid, o gamitin ang scanner.'));
       else apply(readQrText(text));
     } catch (e) {
       setError(errorMessage(e));
@@ -784,11 +965,9 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
     }
   };
 
-  const readText = async () => {
-    setError('');
-    setResult(null);
-    const files = [front, back].filter((f): f is File => !!f);
-    if (!files.length) return setError(t('Add a picture of your ID first.', 'Maglagay muna ng litrato ng iyong ID.'));
+  const readText = async (files: File[]) => {
+    reset();
+    if (!files.length) return setError(t('Add a picture of the front of your ID first.', 'Maglagay muna ng litrato ng harap ng iyong ID.'));
     setBusy(true);
     try {
       apply(await scanId(files, (msg, pct) => setStep(pct !== undefined ? `${t(msg, msg)} ${pct}%` : t(msg, msg))));
@@ -800,18 +979,42 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
     }
   };
 
-  const pick = (label: string, file: File | null, setter: (f: File | null) => void) => (
-    <label className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#c3cfd6] bg-white px-3 py-3 transition hover:border-brand hover:bg-brand-soft">
-      <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-md bg-canvas text-[0.65rem] font-bold text-muted">
-        {file ? <img src={URL.createObjectURL(file)} alt="" className="h-full w-full object-cover" /> : 'ID'}
+  const onPhoto = (file: File) => {
+    if (camera === 'front') {
+      setFront(file);
+      setCamera(null);
+    } else if (camera === 'back') {
+      setBack(file);
+      setCamera(null);
+    }
+  };
+
+  /** A captured or chosen picture, with a button to replace it. */
+  const slot = (label: string, file: File | null, take: () => void, choose?: (f: File | null) => void, optional = false) => (
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-2.5">
+      <span className="grid aspect-[1.586] w-24 shrink-0 place-items-center overflow-hidden rounded-lg border border-dashed border-[#c3cfd6] bg-canvas text-[0.65rem] font-bold text-muted">
+        {file ? <img src={URL.createObjectURL(file)} alt="" className="h-full w-full object-cover" /> : label.split(' ')[0]}
       </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-bold">{label}</span>
-        <span className="block truncate text-xs text-muted">{file ? file.name : t('Tap to take or choose a picture', 'I-tap para kumuha o pumili')}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold">{label}{optional && <span className="font-normal text-muted"> ({t('optional', 'opsyonal')})</span>}</span>
+        <span className="block text-xs text-muted">{file ? t('Ready', 'Handa na') : t('Not added yet', 'Wala pa')}</span>
       </span>
-      <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => setter(e.target.files?.[0] ?? null)} />
-    </label>
+      {choose ? (
+        <label className="btn-secondary min-h-9 shrink-0 cursor-pointer px-3 text-xs">
+          {file ? t('Change', 'Palitan') : t('Choose', 'Pumili')}
+          <input type="file" accept="image/*" className="sr-only" onChange={(e) => { choose(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+        </label>
+      ) : (
+        <button type="button" className={`${file ? 'btn-secondary' : 'btn-primary'} min-h-9 shrink-0 px-3 text-xs`} onClick={take}>{file ? t('Retake', 'Ulitin') : t('Scan', 'I-scan')}</button>
+      )}
+    </div>
   );
+
+  const methods = [
+    { key: 'qr' as const, title: t('Scan QR code', 'I-scan ang QR'), sub: idType.qr ? t('Fastest for your ID', 'Pinakamabilis sa ID mo') : t('If your ID has one', 'Kung mayroon ang ID'), icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18h2v2M18 18h2v2' },
+    { key: 'camera' as const, title: t('Scan the ID', 'I-scan ang ID'), sub: t('Front and back, with the camera', 'Harap at likod, gamit ang camera'), icon: 'M3 8h3l2-3h8l2 3h3v11H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+    { key: 'upload' as const, title: t('Upload pictures', 'Mag-upload'), sub: t('From your gallery', 'Mula sa gallery'), icon: 'M12 16V4m0 0-5 5m5-5 5 5M4 16v4h16v-4' },
+  ];
 
   return (
     <section className="card border-l-4 border-l-[#b99a64]">
@@ -819,48 +1022,118 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-extrabold text-brand">1</span>
         <div>
           <h2 className="font-bold">{t('Fill it in faster with any valid ID', 'Punan nang mabilis gamit ang kahit anong valid ID')}</h2>
-          <p className="text-xs text-muted">{t('Scan the QR code or read the printed text. Your ID stays on your phone: it is read here and never uploaded. Only the details the Resident ID needs are copied.', 'I-scan ang QR code o basahin ang nakasulat. Mananatili sa phone ang ID: dito lang binabasa at hindi ina-upload. Ang kailangan lang ng Resident ID ang kokopyahin.')}</p>
+          <p className="text-xs text-muted">{t('Your ID is read on this phone and never uploaded. Only the details the Resident ID needs are copied. You can also skip this and type.', 'Binabasa ang ID sa phone na ito at hindi ina-upload. Ang kailangan lang ng Resident ID ang kokopyahin. Puwede ring laktawan ito at mag-type.')}</p>
         </div>
       </div>
 
       <div className="mb-4 max-w-sm">
-        <label htmlFor="scan-type" className="field-label">{t('Your ID', 'Iyong ID')}</label>
-        <select id="scan-type" className="field-input" value={type} onChange={(e) => { setType(e.target.value); setResult(null); setError(''); }}>
+        <label htmlFor="scan-type" className="field-label">{t('Which ID will you use?', 'Anong ID ang gagamitin mo?')}</label>
+        <select id="scan-type" className="field-input" value={type} onChange={(e) => { setType(e.target.value); reset(); }}>
           {ID_TYPES.map((x) => <option key={x.key} value={x.key}>{x.en}</option>)}
         </select>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="min-w-0 rounded-xl bg-canvas p-4">
-          <p className="text-sm font-bold">{t('A. Scan the QR code', 'A. I-scan ang QR code')} {idType.qr && <span className="ml-1 rounded-full bg-ok-soft px-2 py-0.5 text-[0.68rem] font-bold text-ok">{t('fastest', 'pinakamabilis')}</span>}</p>
-          <p className="mb-3 text-xs text-muted">
-            {idType.qr
-              ? t('Usually on the back of the card. Exact, no typing mistakes.', 'Karaniwang nasa likod ng card. Eksakto, walang mali sa pag-type.')
-              : t('If your ID has a QR code with your details. Not all IDs do: if yours has none, use B.', 'Kung may QR code ang ID na may detalye mo. Hindi lahat mayroon: kung wala, gamitin ang B.')}
-          </p>
-          {camera ? (
-            <QrCamera onText={onQrText} onClose={() => setCamera(false)} />
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-primary" disabled={busy} onClick={() => { setError(''); setResult(null); setCamera(true); }}>{t('Open camera', 'Buksan ang camera')}</button>
-              <label className={`btn-secondary cursor-pointer ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-                {t('Upload QR picture', 'Mag-upload ng QR')}
-                <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void qrFromPicture(e.target.files?.[0]); e.target.value = ''; }} />
-              </label>
-            </div>
-          )}
-        </div>
-
-        <div className="min-w-0 rounded-xl bg-canvas p-4">
-          <p className="text-sm font-bold">{t('B. Read the printed text', 'B. Basahin ang nakasulat')}</p>
-          <p className="mb-3 text-xs text-muted">{t('For any ID. Take clear, straight pictures in good light.', 'Para sa kahit anong ID. Kumuha ng malinaw at tuwid na litrato sa maliwanag na lugar.')}</p>
-          <div className="grid gap-2">
-            {pick(t('Front of ID', 'Harap ng ID'), front, setFront)}
-            {pick(t('Back of ID (optional)', 'Likod ng ID (opsyonal)'), back, setBack)}
-          </div>
-          <button type="button" className="btn-secondary mt-3" onClick={readText} disabled={busy}>{busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}</button>
-        </div>
+      <div role="radiogroup" aria-label={t('How to read your ID', 'Paano babasahin ang ID')} className="grid grid-cols-3 gap-2">
+        {methods.map((m) => {
+          const on = method === m.key;
+          return (
+            <button
+              key={m.key}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => { setMethod(m.key); reset(); }}
+              className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-2.5 text-center transition sm:flex-row sm:text-left ${on ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-[#c3cfd6]'}`}
+            >
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${on ? 'bg-brand text-white' : 'bg-canvas text-brand'}`}>
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[0.78rem] font-bold leading-tight sm:text-sm">{m.title}</span>
+                <span className="hidden text-xs text-muted sm:block">{m.sub}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
+
+      <div className="mt-3 rounded-xl bg-canvas p-4">
+        {method === 'qr' && (
+          <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="space-y-3">
+              <p className="text-sm font-bold">
+                {t('Scan the QR code on your ID', 'I-scan ang QR code ng iyong ID')}
+                {idType.qr && <span className="ml-2 rounded-full bg-ok-soft px-2 py-0.5 text-[0.68rem] font-bold text-ok">{t('fastest', 'pinakamabilis')}</span>}
+              </p>
+              {!idType.qr && <p className="text-xs text-warn">{t('Not every ID has a QR code with your details. If yours has none, use "Scan the ID".', 'Hindi lahat ng ID ay may QR code na may detalye. Kung wala, gamitin ang "I-scan ang ID".')}</p>}
+              <Guide tips={[
+                t('Find the QR code. It is usually on the back of the card.', 'Hanapin ang QR code. Karaniwang nasa likod ng card.'),
+                t('Hold the phone 15 to 20 cm away, straight above the code.', 'Hawakan ang phone 15 hanggang 20 cm ang layo, tuwid sa code.'),
+                t('Use good light with no glare. It reads by itself.', 'Gumamit ng maliwanag na ilaw na walang silaw. Kusa itong babasahin.'),
+              ]} />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn-primary" disabled={busy} onClick={() => { reset(); setCamera('qr'); }}>{t('Open QR scanner', 'Buksan ang QR scanner')}</button>
+                <label className={`btn-secondary cursor-pointer ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+                  {t('Upload a QR picture', 'Mag-upload ng QR')}
+                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void qrFromPicture(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+              </div>
+            </div>
+            <div className="justify-self-center"><SampleArt kind="qr" /></div>
+          </div>
+        )}
+
+        {method === 'camera' && (
+          <div className="grid gap-4 md:grid-cols-[1fr_auto]">
+            <div className="space-y-3">
+              <p className="text-sm font-bold">{t('Scan the front, then the back', 'I-scan ang harap, saka ang likod')}</p>
+              <Guide tips={[
+                t('Lay the card flat on a dark table.', 'Ilapag nang patag ang card sa madilim na mesa.'),
+                t('Fit the whole card inside the frame, then tap the round button.', 'Ipasok ang buong card sa frame, saka i-tap ang bilog na button.'),
+                t('No glare, no fingers over the text. The back is optional.', 'Walang silaw at walang daliri sa sulat. Opsyonal ang likod.'),
+              ]} />
+              <div className="grid gap-2">
+                {slot(t('Front of ID', 'Harap ng ID'), front, () => { reset(); setCamera('front'); })}
+                {slot(t('Back of ID', 'Likod ng ID'), back, () => { reset(); setCamera('back'); }, undefined, true)}
+              </div>
+              <button type="button" className="btn-primary w-full sm:w-auto" disabled={busy || !front} onClick={() => readText([front, back].filter((f): f is File => !!f))}>
+                {busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}
+              </button>
+            </div>
+            <div className="justify-self-center md:pt-6"><SampleArt kind="camera" /></div>
+          </div>
+        )}
+
+        {method === 'upload' && (
+          <div className="grid gap-4 md:grid-cols-[1fr_auto]">
+            <div className="space-y-3">
+              <p className="text-sm font-bold">{t('Upload pictures of your ID', 'Mag-upload ng litrato ng iyong ID')}</p>
+              <Guide tips={[
+                t('Choose clear, straight pictures where the text is sharp.', 'Pumili ng malinaw at tuwid na litrato na matalas ang sulat.'),
+                t('The card should fill most of the picture. Crop it if needed.', 'Dapat halos punuin ng card ang litrato. I-crop kung kailangan.'),
+                t('Screenshots of an ePhilID also work. The back is optional.', 'Puwede rin ang screenshot ng ePhilID. Opsyonal ang likod.'),
+              ]} />
+              <div className="grid gap-2">
+                {slot(t('Front of ID', 'Harap ng ID'), front, () => undefined, setFront)}
+                {slot(t('Back of ID', 'Likod ng ID'), back, () => undefined, setBack, true)}
+              </div>
+              <button type="button" className="btn-primary w-full sm:w-auto" disabled={busy || !front} onClick={() => readText([front, back].filter((f): f is File => !!f))}>
+                {busy ? t('Reading…', 'Binabasa…') : t('Read my ID and fill the form', 'Basahin ang ID at punan ang form')}
+              </button>
+            </div>
+            <div className="justify-self-center md:pt-6"><SampleArt kind="upload" /></div>
+          </div>
+        )}
+      </div>
+
+      {camera && (
+        <ScannerCamera
+          mode={camera}
+          onQr={onQrText}
+          onPhoto={onPhoto}
+          onClose={() => setCamera(null)}
+        />
+      )}
 
       {step && <p className="mt-3 text-xs text-muted" aria-live="polite">{step}</p>}
       {result && (
@@ -883,4 +1156,3 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
     </section>
   );
 }
-
