@@ -129,11 +129,15 @@ adminRouter.get('/admin/verifications', verifier, async (_req, res) => {
   );
 });
 
-async function decide(requestId: string, reviewerId: string, decision: 'approved' | 'rejected', reason: string | null) {
+/** Parts of a sign-up that can be sent back on their own. */
+export const FIX_FIELDS = ['name', 'birthdate', 'sex', 'address', 'phone', 'other', 'id_photo'] as const;
+const FIX_LABELS: Record<(typeof FIX_FIELDS)[number], string> = { name: 'name', birthdate: 'birthdate', sex: 'sex', address: 'purok and address', phone: 'phone number', other: 'civil status, place of birth, year moved in', id_photo: 'ID photo' };
+
+async function decide(requestId: string, reviewerId: string, decision: 'approved' | 'rejected', reason: string | null, keepPhoto = false) {
   const request = check(
     await db
       .from('verification_requests')
-      .update({ status: decision, reviewed_by: reviewerId, reviewed_at: new Date().toISOString(), reason, id_photo_path: null })
+      .update({ status: decision, reviewed_by: reviewerId, reviewed_at: new Date().toISOString(), reason, ...(keepPhoto ? {} : { id_photo_path: null }) })
       .eq('id', requestId)
       .eq('status', 'pending')
       .select('id, user_id')
@@ -179,21 +183,28 @@ adminRouter.post('/admin/verifications/:id/approve', verifier, async (req, res) 
 
 adminRouter.post('/admin/verifications/:id/reject', verifier, async (req, res) => {
   const { id } = parse(idParam, req.params);
-  const { reason } = parse(z.object({ reason: z.string().trim().min(5, 'Give a clear reason').max(500) }), req.body);
+  const { reason, fields } = parse(
+    z.object({ reason: z.string().trim().min(5, 'Give a clear reason').max(500), fields: z.array(z.enum(FIX_FIELDS)).max(10).optional() }),
+    req.body,
+  );
+  const fix = [...new Set(fields ?? [])];
+  // The ID photo stays for the next review unless the resident must send a new one.
+  const keepPhoto = fix.length > 0 && !fix.includes('id_photo');
   const before = check(
     await db.from('verification_requests').select('id_photo_path').eq('id', id).maybeSingle(),
   ) as { id_photo_path: string | null } | null;
-  const request = await decide(id, req.auth!.userId, 'rejected', reason);
+  const request = await decide(id, req.auth!.userId, 'rejected', reason, keepPhoto);
   if (!request) throw conflict('This request was already decided or no longer exists.');
 
   check(await db.from('profiles').update({ status: 'rejected', status_reason: reason }).eq('id', request.user_id));
-  if (before?.id_photo_path) await db.storage.from(BUCKET_ID_DOCS).remove([before.id_photo_path]);
+  if (fix.length) await db.from('profiles').update({ fix_fields: fix }).eq('id', request.user_id); // needs migration 1700
+  if (before?.id_photo_path && !keepPhoto) await db.storage.from(BUCKET_ID_DOCS).remove([before.id_photo_path]);
 
   await notify(
     request.user_id,
     'verification',
     'Your details need fixing',
-    `${reason} You can update your details and send them again.`,
+    fix.length ? `${reason} Fix only: ${fix.map((k) => FIX_LABELS[k]).join(', ')}. Everything else stays.` : `${reason} You can update your details and send them again.`,
     request.id,
   );
   void emailUsers(

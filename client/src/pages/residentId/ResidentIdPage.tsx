@@ -9,6 +9,7 @@ import { SignaturePad } from '../../components/SignaturePad';
 import { type CardSettings } from '../../components/ResidentIdCard';
 import { checkIdPhoto, type PhotoCheck } from '../../lib/idPhoto';
 import { readQr, readQrText, scanId, type IdKind, type ScanOutcome, type ScannedFields } from '../../lib/idScan';
+import { MessagesFromOffice } from '../../components/OfficeMessages';
 import { CHANGE_GROUPS, CardPreview, IdStatus, PhotoGuide, type IdApplication } from './shared';
 
 type Form = {
@@ -201,6 +202,7 @@ function StatusView({ app, settings, onChange }: { app: IdApplication; settings:
           <h2 className="text-lg font-bold">{t('Your application', 'Ang iyong application')}</h2>
           <IdStatus status={app.status} />
         </div>
+        <MessagesFromOffice type="resident_id" id={app.id} />
         <ol className="grid grid-cols-4 gap-2" aria-label={t('Progress', 'Progreso')}>
           {labels.map((l, i) => (
             <li key={l} className="text-center">

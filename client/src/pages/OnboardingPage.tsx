@@ -38,6 +38,10 @@ export function OnboardingPage() {
   const { me, bootstrap, refresh } = useAuth();
   const navigate = useNavigate();
   const existing = me?.profile;
+  // Sent back to fix only some parts: show just those; everything else is kept.
+  const fix = existing?.status === 'rejected' ? ((existing as { fix_fields?: string[] | null }).fix_fields ?? []) : [];
+  const only = fix.length > 0;
+  const show = (k: string) => !only || fix.includes(k);
 
   const ex = existing as (typeof existing & { last_name?: string | null; first_name?: string | null; middle_name?: string | null; suffix?: string | null; civil_status?: string | null; place_of_birth?: string | null; resident_since?: number | null }) | null | undefined;
   const [lastName, setLastName] = useState(ex?.last_name ?? '');
@@ -93,11 +97,11 @@ export function OnboardingPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
-    if (!idFile) return setError('Please add a photo of your valid ID or proof of residency.');
+    if (!idFile && show('id_photo')) return setError('Please add a photo of your valid ID or proof of residency.');
     if (tooYoung) return setError(`You must be at least ${lowest} years old to sign up.`);
     setBusy(true);
     try {
-      const photo = await fitPhoto(idFile);
+      const photo = idFile ? await fitPhoto(idFile) : null;
       const form = new FormData();
       form.set('last_name', lastName);
       form.set('first_name', firstName);
@@ -112,13 +116,14 @@ export function OnboardingPage() {
       form.set('address', address);
       form.set('phone', phone);
       form.set('id_type', idType);
-      form.set('privacy_consent', String(privacy));
-      form.set('rules_consent', String(rules));
+      // Already agreed the first time; fix-only mode does not ask again.
+      form.set('privacy_consent', String(only || privacy));
+      form.set('rules_consent', String(only || rules));
       if (isMinor) {
         form.set('guardian_name', guardianName);
         form.set('guardian_consent', String(guardianConsent));
       }
-      form.set('id_photo', photo, 'id.jpg');
+      if (photo) form.set('id_photo', photo, 'id.jpg');
       await api('/me/onboarding', { method: 'POST', form });
       await refresh();
       navigate('/', { replace: true });
@@ -140,6 +145,7 @@ export function OnboardingPage() {
         <div className="mb-5">
           <Alert tone="danger" title="Your last submission was not approved">
             {existing.status_reason ?? 'Please check your details and upload a clearer ID photo.'}
+            {only && <p className="mt-2 font-semibold">Fix only what is shown below. Everything else you sent stays.</p>}
           </Alert>
         </div>
       )}
@@ -148,8 +154,8 @@ export function OnboardingPage() {
         {error && <Alert tone="danger">{error}</Alert>}
 
         <fieldset className="space-y-4">
-          <legend className="mb-2 text-lg font-semibold">Your details</legend>
-          <p className="text-sm text-muted">Write your name exactly as it appears on your ID.</p>
+          <legend className="mb-2 text-lg font-semibold">{only ? 'Fix these details' : 'Your details'}</legend>
+          {show('name') && <><p className="text-sm text-muted">Write your name exactly as it appears on your ID.</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="last_name" className="field-label">Last name</label>
@@ -170,9 +176,9 @@ export function OnboardingPage() {
                 {['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'].map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
             </div>
-          </div>
+          </div></>}
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+            {show('birthdate') && <div>
               <label htmlFor="birthdate" className="field-label">Birthdate</label>
               <input id="birthdate" type="date" required max={today} className="field-input" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} />
               {age !== null && age >= 0 && (
@@ -181,17 +187,17 @@ export function OnboardingPage() {
                   <SeniorBadge age={age} />
                 </p>
               )}
-            </div>
-            <div>
+            </div>}
+            {show('sex') && <div>
               <label htmlFor="sex" className="field-label">Sex</label>
               <select id="sex" required className="field-input" value={sex} onChange={(e) => setSex(e.target.value)}>
                 <option value="">Choose…</option>
                 <option value="female">Female</option>
                 <option value="male">Male</option>
               </select>
-            </div>
+            </div>}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          {show('other') && <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="civil_status" className="field-label">Civil status</label>
               <select id="civil_status" required className="field-input" value={civilStatus} onChange={(e) => setCivilStatus(e.target.value)}>
@@ -208,10 +214,10 @@ export function OnboardingPage() {
               <label htmlFor="place_of_birth" className="field-label">Place of birth <span className="font-normal text-muted">(optional)</span></label>
               <input id="place_of_birth" className="field-input" placeholder="Town or city, province" value={placeOfBirth} onChange={(e) => setPlaceOfBirth(e.target.value)} />
             </div>
-          </div>
+          </div>}
           {tooYoung && <Alert tone="warn">Residents must be at least {lowest} years old to sign up.</Alert>}
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+            {show('address') && <div>
               <label htmlFor="purok" className="field-label">Purok</label>
               <select id="purok" required className="field-input" value={purokId} onChange={(e) => setPurokId(e.target.value)}>
                 <option value="">Choose…</option>
@@ -219,21 +225,21 @@ export function OnboardingPage() {
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
-            </div>
-            <div>
+            </div>}
+            {show('phone') && <div>
               <label htmlFor="phone" className="field-label">Phone number (optional)</label>
               <input id="phone" type="tel" autoComplete="tel" inputMode="tel" className="field-input" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
+            </div>}
           </div>
-          <div>
+          {show('address') && <div>
             <label htmlFor="address" className="field-label">Home address (house no., street, landmark)</label>
             <input id="address" required autoComplete="street-address" className="field-input" value={address} onChange={(e) => setAddress(e.target.value)} />
-          </div>
-          <div className="sm:w-1/2">
+          </div>}
+          {show('other') && <div className="sm:w-1/2">
             <label htmlFor="resident_since" className="field-label">Living in the barangay since (year)</label>
             <input id="resident_since" type="number" inputMode="numeric" min={1900} max={new Date().getFullYear()} placeholder="e.g. 2015" className="field-input" value={residentSince} onChange={(e) => setResidentSince(e.target.value)} />
             <p className="mt-1 text-xs text-muted">Used on certificates of residency.</p>
-          </div>
+          </div>}
         </fieldset>
 
         {isMinor && (
@@ -251,7 +257,7 @@ export function OnboardingPage() {
           </fieldset>
         )}
 
-        <fieldset className="space-y-4">
+        {show('id_photo') && <fieldset className="space-y-4">
           <legend className="mb-2 text-lg font-semibold">Valid ID or proof of residency</legend>
           <div>
             <label htmlFor="id_type" className="field-label">Type of ID</label>
@@ -277,9 +283,9 @@ export function OnboardingPage() {
             </p>
             {preview && <img src={preview} alt="Preview of your ID photo" className="mt-3 max-h-56 rounded-lg border border-line" />}
           </div>
-        </fieldset>
+        </fieldset>}
 
-        <fieldset className="space-y-3">
+        {!only && <fieldset className="space-y-3">
           <legend className="mb-2 text-lg font-semibold">Consent</legend>
           <label className="flex min-h-11 items-start gap-3">
             <input type="checkbox" required className="mt-1 h-5 w-5" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
@@ -294,7 +300,7 @@ export function OnboardingPage() {
               I agree to follow the <Link to="/rules" target="_blank" className="text-brand underline">community rules</Link>.
             </span>
           </label>
-        </fieldset>
+        </fieldset>}
 
         <button className="btn-primary w-full sm:w-auto" disabled={busy || tooYoung}>
           {busy ? 'Sending…' : existing ? 'Send again for review' : 'Send for verification'}

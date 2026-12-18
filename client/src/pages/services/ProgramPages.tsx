@@ -4,6 +4,7 @@ import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { PhotoGallery, usePhotos } from '../../components/Photos';
+import { MessagesFromOffice } from '../../components/OfficeMessages';
 import { AssistedBanner, QrImage, ServiceStatus, useAssisted } from '../../components/services';
 
 export type ProgramInfo = {
@@ -137,6 +138,7 @@ export function ProgramDetailPage() {
         <div className="card space-y-3">
           <div className="flex items-center gap-2"><span className="font-semibold">Your registration:</span> <ServiceStatus status={reg.status} /></div>
           {reg.status === 'returned' && reg.return_reason && <Alert tone="warn" title="Please fix">{reg.return_reason}</Alert>}
+          <MessagesFromOffice type="registration" id={reg.id} />
           {reg.status === 'approved' && (
             <div className="flex flex-wrap items-center gap-5">
               <QrImage value={reg.claim_code} label={`Claim code ${reg.claim_code}`} />

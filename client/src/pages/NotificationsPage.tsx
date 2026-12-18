@@ -10,6 +10,10 @@ function linkFor(n: NotificationItem): string | null {
   if (n.type === 'mention') return `/chats/${n.reference_id}`;
   if (n.type === 'emergency') return `/posts/${n.reference_id}`;
   if (n.type === 'resident_id') return '/services/resident-id';
+  if (n.type === 'request') return `/requests/${n.reference_id}`;
+  if (n.type === 'program') return `/programs/${n.reference_id}`;
+  if (n.type === 'report') return `/reports/${n.reference_id}`;
+  if (n.type === 'verification') return '/';
   return null;
 }
 

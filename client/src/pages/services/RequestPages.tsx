@@ -5,6 +5,7 @@ import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { FeedbackBox, PickupPicker } from '../community/ResidentExtras';
+import { MessagesFromOffice } from '../../components/OfficeMessages';
 import { AssistedBanner, Field, peso, QrImage, ServiceStatus, Timeline, useAssisted, type TimelineItem } from '../../components/services';
 
 export type FormFieldDef = { key: string; label: string; type: 'text' | 'textarea' | 'number' | 'date' | 'select'; options?: string[]; required?: boolean };
@@ -349,6 +350,7 @@ export function RequestDetailPage() {
     <div className="space-y-5">
       <PageHeader title={r.type?.name ?? 'Request'} subtitle={`Request ${r.request_number} · sent ${formatDateTime(r.created_at)}`} actions={<ServiceStatus status={r.status} />} />
       {msg && <Alert tone="danger">{msg}</Alert>}
+      <MessagesFromOffice type="request" id={r.id} />
       {r.status === 'returned' && (
         <Alert tone="warn" title="Please fix your request">
           <p>{r.review_note}</p>

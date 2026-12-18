@@ -4,6 +4,7 @@ import { useLang } from '../../lib/i18n';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { ResidentIdCard, cardName, useCardAssets, type CardSettings } from '../../components/ResidentIdCard';
+import { MessageResident } from '../../components/OfficeMessages';
 import { CHANGE_GROUPS, CardPreview, IdStatus, STATUS_TEXT, type IdApplication } from './shared';
 
 type Tab = 'pending' | 'needs_changes' | 'for_printing' | 'printed' | 'released' | 'rejected';
@@ -315,6 +316,7 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
           </div>
         )}
         {app.status === 'released' && <button className="btn-secondary" onClick={onPrint}>{t('Reprint (lost or damaged ID)', 'I-print muli (nawala o nasira)')}</button>}
+        {!['rejected', 'cancelled'].includes(app.status) && <MessageResident type="resident_id" id={app.id} />}
       </div>
     </div>
   );

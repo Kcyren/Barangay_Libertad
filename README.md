@@ -112,6 +112,7 @@ More programs (for example Walang Gutom) are added as rows in `assistance_progra
 15. `20261217001400_residents_population.sql` (residents list, Population page, Resident ID without an account)
 16. `20261218001500_request_change_fields.sql` (send a request back to fix only some parts)
 17. `20261218001600_content_photos.sql` (pictures on events, volunteer calls, assemblies, projects, jobs and programs)
+18. `20261218001700_fix_parts_and_messages.sql` (send a sign-up back to fix only some parts; staff messages on requests)
 
 ## Deploying (Vercel free + Supabase free)
 

@@ -10,6 +10,7 @@ import { ResidentIdCard, SAMPLE_CARD } from '../components/ResidentIdCard';
 import { samplePhotoDataUrl } from './residentId/shared';
 import { ReverifyPrompt } from '../components/LightExtras';
 import { useLang } from '../lib/i18n';
+import { MessagesFromOffice } from '../components/OfficeMessages';
 import { Icon } from '../components/Layout';
 
 function StatusPanel() {
@@ -43,13 +44,15 @@ function StatusPanel() {
           You sent your details on {formatDate(me?.verification?.created_at)}. A Barangay Admin will check them against barangay
           records. Until then you can read public announcements and the officials directory.
           <Link to="/services/resident-id" className="mt-2 block font-semibold underline">Apply for your Resident ID: once approved, your account is verified.</Link>
+          {me?.verification?.id && <div className="mt-3"><MessagesFromOffice type="verification" id={me.verification.id} /></div>}
         </Alert>
       );
     case 'rejected':
       return (
         <Alert tone="danger" title="Your details need fixing">
           <p>{profile.status_reason}</p>
-          <Link to="/onboarding" className="btn-primary mt-3">Update and send again</Link>
+          {me?.verification?.id && <div className="mt-3"><MessagesFromOffice type="verification" id={me.verification.id} /></div>}
+          <Link to="/onboarding" className="btn-primary mt-3">{(profile as { fix_fields?: string[] }).fix_fields?.length ? 'Fix the parts asked' : 'Update and send again'}</Link>
         </Alert>
       );
     case 'suspended':

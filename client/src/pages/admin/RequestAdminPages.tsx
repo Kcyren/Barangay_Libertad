@@ -4,6 +4,7 @@ import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { Field, peso, QrImage, ServiceStatus, Timeline, type TimelineItem } from '../../components/services';
+import { MessageResident } from '../../components/OfficeMessages';
 import type { FormFieldDef, RequestItem } from '../services/RequestPages';
 
 const FILTERS = [
@@ -213,6 +214,8 @@ export function RequestManagePage() {
           </div>
         </div>
       )}
+
+      {!['cancelled', 'void'].includes(s) && <MessageResident type="request" id={r.id} />}
 
       {s === 'ready' && (
         <form onSubmit={release} className="card space-y-3">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { MessageButton } from '../../components/OfficeMessages';
 import { SeniorBadge } from '../../components/AgeTitle';
 
 interface Pending {
@@ -33,6 +34,7 @@ interface Pending {
 function RequestCard({ item, onDone }: { item: Pending; onDone: (msg: string) => void }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
+  const [fix, setFix] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const p = item.profile;
@@ -44,7 +46,7 @@ function RequestCard({ item, onDone }: { item: Pending; onDone: (msg: string) =>
     try {
       await api(`/admin/verifications/${item.id}/${kind}`, {
         method: 'POST',
-        json: kind === 'reject' ? { reason } : {},
+        json: kind === 'reject' ? { reason, fields: fix.length ? fix : undefined } : {},
       });
       onDone(kind === 'approve' ? `${p!.full_name} is now verified.` : `${p!.full_name} was asked to fix their details.`);
     } catch (err) {
@@ -106,6 +108,26 @@ function RequestCard({ item, onDone }: { item: Pending; onDone: (msg: string) =>
 
       {rejecting ? (
         <div className="mt-4 space-y-3">
+          <fieldset className="rounded-xl border border-line p-3">
+            <legend className="px-1 text-sm font-semibold">What must they fix? Only these open for editing</legend>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {([
+                ['id_photo', 'ID photo (blurry, cut off, wrong ID)'],
+                ['name', 'Name'],
+                ['birthdate', 'Birthdate'],
+                ['sex', 'Sex'],
+                ['address', 'Purok and address'],
+                ['phone', 'Phone number'],
+                ['other', 'Civil status, place of birth, year moved in'],
+              ] as const).map(([k, l]) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={fix.includes(k)} onChange={(e) => setFix((x) => (e.target.checked ? [...x, k] : x.filter((y) => y !== k)))} />
+                  {l}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted">Tick nothing to make them fill in everything again.</p>
+          </fieldset>
           <label htmlFor={`reason-${item.id}`} className="field-label">Reason the resident will see</label>
           <textarea
             id={`reason-${item.id}`}
@@ -125,7 +147,8 @@ function RequestCard({ item, onDone }: { item: Pending; onDone: (msg: string) =>
       ) : (
         <div className="mt-4 flex flex-wrap gap-3">
           <button className="btn-primary" disabled={busy} onClick={() => act('approve')}>Approve</button>
-          <button className="btn-secondary" disabled={busy} onClick={() => setRejecting(true)}>Reject…</button>
+          <button className="btn-secondary" disabled={busy} onClick={() => setRejecting(true)}>Send back to fix…</button>
+          <MessageButton type="verification" id={item.id} />
         </div>
       )}
     </li>

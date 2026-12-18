@@ -470,7 +470,12 @@ function OfficeGroupsNav({ onNavigate }: { onNavigate: () => void }) {
                     onClick={onNavigate}
                     className={({ isActive }) => `block rounded-lg px-2.5 py-1.5 text-[0.8rem] transition ${isActive ? 'bg-white font-semibold text-[#10263c]' : 'text-[#b6c5cd] hover:bg-white/5 hover:text-white'}`}
                   >
-                    {x.label}
+                    {({ isActive }) => (
+                      <>
+                        <span className="block">{x.label}</span>
+                        <span className={`block text-[0.68rem] font-normal leading-snug ${isActive ? 'text-[#4b6475]' : 'text-[#7f97a6]'}`}>{x.sub}</span>
+                      </>
+                    )}
                   </NavLink>
                 ))}
               </div>

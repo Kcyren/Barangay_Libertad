@@ -105,7 +105,18 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
     : input.full_name;
   if (!builtName) throw badRequest('Enter your first and last name.');
   if (input.resident_since && input.resident_since > new Date().getFullYear()) throw badRequest('Enter a valid year.');
-  const photo = requireImage(req.file, 'A photo of a valid ID or proof of residency');
+  // Sent back to fix only some parts: the old ID photo is reused unless it is one of them.
+  const fix = existing?.status === 'rejected' ? ((existing as { fix_fields?: string[] | null }).fix_fields ?? []) : [];
+  let keptPath: string | null = null;
+  let keptFrom: string | null = null;
+  if (fix.length && !fix.includes('id_photo') && !req.file) {
+    const last = check(
+      await db.from('verification_requests').select('id, id_photo_path').eq('user_id', ctx.userId).not('id_photo_path', 'is', null).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    ) as { id: string; id_photo_path: string } | null;
+    keptPath = last?.id_photo_path ?? null;
+    keptFrom = last?.id ?? null;
+  }
+  const photo = keptPath ? null : requireImage(req.file, 'A photo of a valid ID or proof of residency');
 
   const settings = check(
     await db
@@ -129,9 +140,11 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
   const purok = check(await db.from('puroks').select('id').eq('id', input.purok_id).maybeSingle());
   if (!purok) throw badRequest('Choose your purok.');
 
-  const path = `${ctx.userId}/${photo.name}`;
-  const upload = await db.storage.from(BUCKET_ID_DOCS).upload(path, photo.buffer, { contentType: photo.mime });
-  if (upload.error) throw new HttpError(500, 'Could not save the ID photo. Please try again.');
+  const path = keptPath ?? `${ctx.userId}/${photo!.name}`;
+  if (photo) {
+    const upload = await db.storage.from(BUCKET_ID_DOCS).upload(path, photo.buffer, { contentType: photo.mime });
+    if (upload.error) throw new HttpError(500, 'Could not save the ID photo. Please try again.');
+  }
 
   try {
     const profileRow = {
@@ -157,6 +170,7 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
       guardian_name: isMinor ? input.guardian_name : null,
       status: 'pending' as const,
       status_reason: null,
+      ...(fix.length ? { fix_fields: [] } : {}),
     };
     const { error: profileError } = await db.from('profiles').upsert(profileRow);
     if (profileError) {
@@ -175,6 +189,8 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
         .select('id')
         .single(),
     ) as { id: string };
+    // The photo moves to the new request, so it is deleted only once.
+    if (keptFrom) await db.from('verification_requests').update({ id_photo_path: null }).eq('id', keptFrom);
 
     check(
       await db.from('consents').insert({
@@ -193,7 +209,7 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
     });
     res.status(201).json({ ok: true });
   } catch (err) {
-    await db.storage.from(BUCKET_ID_DOCS).remove([path]);
+    if (photo) await db.storage.from(BUCKET_ID_DOCS).remove([path]);
     throw err;
   }
 });

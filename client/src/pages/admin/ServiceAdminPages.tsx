@@ -6,6 +6,7 @@ import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { ManagePhotos, PhotoPicker, uploadContentPhotos, usePhotos } from '../../components/Photos';
 import { downloadFile, Field, peso, ServiceStatus } from '../../components/services';
+import { MessageButton } from '../../components/OfficeMessages';
 import { REPORT_CATEGORIES, type ReportItem } from '../services/ReportPages';
 
 // ---------------------------------------------------------------------
@@ -432,6 +433,7 @@ export function ProgramDeskPage() {
                   <button className="btn-secondary text-danger" onClick={() => review(r.id, 'cancel')}>Cancel</button>
                 </div>
               )}
+              {!['cancelled', 'expired'].includes(r.status) && <MessageButton type="registration" id={r.id} />}
             </li>
           ))}
         </ul>
