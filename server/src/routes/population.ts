@@ -76,7 +76,10 @@ function filtered(req: Request, select: string, opts?: { count?: boolean }) {
   let query = db.from('residents').select(select, opts?.count ? { count: 'exact' } : undefined).eq('status', f.status);
   if (f.q) {
     const q = f.q.replace(/[,()%*\\]/g, ' ').trim();
-    if (q) query = query.or(`last_name.ilike.%${q}%,first_name.ilike.%${q}%,middle_name.ilike.%${q}%,resident_id_number.ilike.%${q}%,household_no.ilike.%${q}%`);
+    // Every word must match somewhere, so "Juan Dela Cruz" finds Juan Santos Dela Cruz.
+    for (const w of q.split(/\s+/).filter(Boolean).slice(0, 5)) {
+      query = query.or(`last_name.ilike.%${w}%,first_name.ilike.%${w}%,middle_name.ilike.%${w}%,resident_id_number.ilike.%${w}%,household_no.ilike.%${w}%`);
+    }
   }
   if (f.purok === 'none') query = query.is('purok_id', null);
   else if (f.purok) query = query.eq('purok_id', f.purok);

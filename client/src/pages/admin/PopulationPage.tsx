@@ -61,6 +61,8 @@ export function PopulationPage() {
   const office = !!me?.roles.some((r) => r === 'barangay_admin' || r === 'super_admin');
   const [tab, setTab] = useState<'summary' | 'list'>('summary');
   const [preset, setPreset] = useState<Partial<Filters>>({});
+  const [adding, setAdding] = useState(false);
+  const [tick, setTick] = useState(0);
   const openList = (f: Partial<Filters>) => {
     if (!office) return;
     setPreset(f);
@@ -82,15 +84,119 @@ export function PopulationPage() {
               role="tab"
               aria-selected={tab === k}
               className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ${tab === k ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'}`}
-              onClick={() => { setPreset({}); setTab(k); }}
+              onClick={() => { setPreset({}); setAdding(false); setTab(k); }}
             >
               {label}
             </button>
           ))}
         </div>
       )}
-      {tab === 'summary' ? <Summary onOpen={office ? openList : undefined} /> : <ResidentsList preset={preset} />}
+      {office && tab === 'summary' && <QuickUpdate onAdd={() => { setPreset({}); setAdding(true); setTab('list'); }} onChanged={() => setTick((n) => n + 1)} />}
+      {tab === 'summary' ? <Summary key={tick} onOpen={office ? openList : undefined} /> : <ResidentsList key={String(adding)} preset={preset} startAdding={adding} />}
     </div>
+  );
+}
+
+// ================================================================ quick update
+
+/** The everyday changes: someone passed away or moved away, or a new person to add. */
+function QuickUpdate({ onAdd, onChanged }: { onAdd: () => void; onChanged: () => void }) {
+  const { t } = useLang();
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Resident[] | null>(null);
+  const [pick, setPick] = useState<Resident | null>(null);
+  const [what, setWhat] = useState<'deceased' | 'moved_out'>('deceased');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return setFound(null);
+    const id = setTimeout(() => {
+      api<{ residents: Resident[] }>(`/manage/residents?status=active&q=${encodeURIComponent(term)}&page=1`)
+        .then((r) => setFound(r.residents.slice(0, 8)))
+        .catch(() => setFound([]));
+    }, 300);
+    return () => clearTimeout(id);
+  }, [q]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!pick) return;
+    const name = `${pick.first_name} ${pick.last_name}`;
+    if (!window.confirm(what === 'deceased' ? t(`Record that ${name} passed away? They will no longer be counted.`, `Itala na pumanaw si ${name}? Hindi na siya bibilangin.`) : t(`Record that ${name} moved away? They will no longer be counted.`, `Itala na lumipat si ${name}? Hindi na siya bibilangin.`))) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(`/manage/residents/${pick.id}/status`, { method: 'POST', json: { status: what, date, note } });
+      setMsg({ ok: true, text: t(`Done. ${name} is no longer counted. You can undo this from the residents list.`, `Tapos na. Hindi na bilang si ${name}. Maaaring ibalik mula sa listahan.`) });
+      setPick(null);
+      setQ('');
+      setNote('');
+      onChanged();
+    } catch (err) {
+      setMsg({ ok: false, text: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{t('Update the population', 'I-update ang populasyon')}</h2>
+          <p className="text-sm text-muted">{t('Someone passed away or moved away? Find them and record it. Someone new? Add them.', 'May pumanaw o lumipat? Hanapin at itala. May bago? Idagdag.')}</p>
+        </div>
+        <button className="btn-primary" onClick={onAdd}>+ {t('Add a person', 'Magdagdag ng tao')}</button>
+      </div>
+      {msg && <Alert tone={msg.ok ? 'ok' : 'danger'}>{msg.text}</Alert>}
+      {!pick ? (
+        <div>
+          <label htmlFor="qu-q" className="field-label">{t('Find a resident by name', 'Hanapin ang residente sa pangalan')}</label>
+          <input id="qu-q" type="search" className="field-input" placeholder={t('Type at least 2 letters, e.g. Dela Cruz', 'Mag-type ng 2 letra, hal. Dela Cruz')} value={q} onChange={(e) => setQ(e.target.value)} />
+          {found && found.length === 0 && <p className="mt-2 text-sm text-muted">{t('No one living here matches that name.', 'Walang tugmang nakatira rito.')}</p>}
+          {found && found.length > 0 && (
+            <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
+              {found.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <span>
+                    <span className="font-semibold">{r.last_name}, {r.first_name}{r.middle_name ? ` ${r.middle_name[0]}.` : ''}{r.suffix ? ` ${r.suffix}` : ''}</span>
+                    <span className="block text-sm text-muted">{r.age} {t('years old', 'taong gulang')}{r.purok_name ? ` · ${r.purok_name}` : ''}{r.address ? ` · ${r.address}` : ''}</span>
+                  </span>
+                  <button className="btn-secondary" onClick={() => setPick(r)}>{t('Choose', 'Piliin')}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <form onSubmit={save} className="space-y-3 rounded-xl border border-line p-4">
+          <p className="font-semibold">{pick.last_name}, {pick.first_name} · {pick.age} {t('years old', 'taong gulang')}{pick.purok_name ? ` · ${pick.purok_name}` : ''}</p>
+          <fieldset className="flex flex-wrap gap-4">
+            <legend className="field-label">{t('What happened?', 'Ano ang nangyari?')}</legend>
+            <label className="flex items-center gap-2"><input type="radio" name="qu-what" checked={what === 'deceased'} onChange={() => setWhat('deceased')} /> {t('Passed away', 'Pumanaw')}</label>
+            <label className="flex items-center gap-2"><input type="radio" name="qu-what" checked={what === 'moved_out'} onChange={() => setWhat('moved_out')} /> {t('Moved away', 'Lumipat ng tirahan')}</label>
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="qu-date" className="field-label">{what === 'deceased' ? t('Date of death', 'Petsa ng pagpanaw') : t('Date moved', 'Petsa ng paglipat')}</label>
+              <input id="qu-date" type="date" required max={new Date().toISOString().slice(0, 10)} className="field-input" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="qu-note" className="field-label">{what === 'deceased' ? t('Note (optional), e.g. death certificate no.', 'Tala (opsyonal), hal. numero ng death certificate') : t('Where did they move? (optional)', 'Saan lumipat? (opsyonal)')}</label>
+              <input id="qu-note" maxLength={300} className="field-input" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary" disabled={busy}>{busy ? t('Saving…', 'Sine-save…') : t('Save', 'I-save')}</button>
+            <button type="button" className="btn-secondary" onClick={() => setPick(null)}>{t('Choose someone else', 'Pumili ng iba')}</button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 
@@ -409,7 +515,7 @@ const FLAG_OPTIONS: [string, string, string][] = [
   ['no_account', 'No account', 'Walang account'],
 ];
 
-function ResidentsList({ preset }: { preset: Partial<Filters> }) {
+function ResidentsList({ preset, startAdding }: { preset: Partial<Filters>; startAdding?: boolean }) {
   const { t } = useLang();
   const { bootstrap } = useAuth();
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, ...preset });
@@ -417,7 +523,7 @@ function ResidentsList({ preset }: { preset: Partial<Filters> }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ residents: Resident[]; total: number; page_size: number } | null>(null);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState<Resident | 'new' | null>(null);
+  const [editing, setEditing] = useState<Resident | 'new' | null>(startAdding ? 'new' : null);
   const [reload, setReload] = useState(0);
 
   const query = useMemo(() => {
