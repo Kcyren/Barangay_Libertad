@@ -211,6 +211,17 @@ const lfReviewer = (req: Request) => hasRole(req, ...RECORDS);
 const LF_STOP = new Set(
   'a an the and or of in on at to for with my our is was are near by from it its this that sa ng na ang mga si ni kay may ko ako akin aking at ay po yung iyong niya nila namin natin malapit lang din rin pa ba kung para nawala napulot nawawala lost found item dito doon'.split(' '),
 );
+// Different words for the same thing, English and Filipino, so "itim na pitaka" meets "black wallet".
+const LF_SAME: Record<string, string> = Object.fromEntries(
+  [
+    'black itim', 'white puti puting', 'red pula pulang', 'blue asul bughaw', 'green berde luntian', 'yellow dilaw', 'brown kayumanggi kayumangging tsokolate', 'gray grey abo', 'pink rosas', 'gold ginto gintong', 'silver pilak',
+    'phone cellphone cellphones selpon telepono mobile smartphone', 'wallet pitaka purse kalupi', 'dog aso asong tuta puppy', 'cat pusa pusang kuting kitten', 'bag bags backpack', 'key keys susi', 'umbrella payong', 'glasses salamin eyeglasses', 'watch relo', 'shoe shoes sapatos', 'slipper slippers tsinelas', 'ring singsing', 'necklace kuwintas kwintas', 'motorcycle motor motorsiklo', 'bicycle bike bisikleta', 'license lisensya', 'chicken manok', 'goat kambing', 'money pera',
+  ].flatMap((line) => {
+    const [main, ...others] = line.split(' ');
+    return others.map((o) => [o, main!]);
+  }),
+);
+const LF_COLORS = new Set('black white red blue green yellow brown gray pink gold silver'.split(' '));
 const lfWords = (s: string) =>
   new Set(
     s
@@ -235,15 +246,21 @@ function lfScore(a: LostFound, b: LostFound) {
   const wa = lfWords(`${a.title} ${a.title} ${a.description}`);
   const wb = lfWords(`${b.title} ${b.title} ${b.description}`);
   let shared = 0;
-  for (const w of wa) if (wb.has(w)) shared++;
+  let naming = 0;
+  for (const w of wa) {
+    if (!wb.has(w)) continue;
+    shared++;
+    if (!LF_COLORS.has(w)) naming++;
+  }
   const la = lfWords(a.location ?? '');
   const lb = lfWords(b.location ?? '');
   let place = 0;
   for (const w of la) if (lb.has(w)) place++;
   let score = shared * 3 + Math.min(place, 2) * 2 + (a.category === b.category ? 2 : 0);
   score += gapDays <= 3 ? 2 : gapDays <= 14 ? 1 : 0;
-  // Need at least one shared word, or the same place, to call it a possible match.
-  return shared + place === 0 ? 0 : score;
+  // A shared color or place alone is not enough; they must also name the same thing.
+  return naming === 0 ? 0 : score;
+
 }
 function lfMatches(post: LostFound, pool: LostFound[], max = 4) {
   return pool
