@@ -19,6 +19,7 @@ import { requireFeature } from '../lib/features.js';
 export const toolsRouter = Router();
 const PUBLIC = 'public-docs';
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const lfUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 4 } });
 const idParam = z.object({ id: z.uuid() });
 const auth = [requireAuth, requireProfile];
 const blank = (v: unknown) => (v === '' || v === null ? undefined : v);
@@ -196,6 +197,7 @@ type LostFound = {
   location: string | null;
   happened_on: string | null;
   photo_path: string | null;
+  photos?: { path: string; similar: boolean }[] | null;
   contact_note: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'resolved';
   review_note: string | null;
@@ -203,7 +205,61 @@ type LostFound = {
   resolved_at: string | null;
 };
 const lfReviewer = (req: Request) => hasRole(req, ...RECORDS);
-const presentLf = ({ photo_path, user_id: _u, ...p }: LostFound, extra: Record<string, unknown> = {}) => ({ ...p, photo_url: publicUrl(photo_path), ...extra });
+
+// ---- Possible matches: a lost post is compared with found posts (and the other way round).
+// Same kind of thing, shared words in the title/details/place, and dates close together.
+const LF_STOP = new Set(
+  'a an the and or of in on at to for with my our is was are near by from it its this that sa ng na ang mga si ni kay may ko ako akin aking at ay po yung iyong niya nila namin natin malapit lang din rin pa ba kung para nawala napulot nawawala lost found item dito doon'.split(' '),
+);
+const lfWords = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !LF_STOP.has(w))
+      .map((w) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)),
+  );
+function lfScore(a: LostFound, b: LostFound) {
+  if (a.kind === b.kind) return 0;
+  if (a.category !== b.category && a.category !== 'other' && b.category !== 'other') return 0;
+  const lost = a.kind === 'lost' ? a : b;
+  const found = a.kind === 'lost' ? b : a;
+  const dayLost = Date.parse(lost.happened_on ?? lost.created_at);
+  const dayFound = Date.parse(found.happened_on ?? found.created_at);
+  // Something cannot be found long before it was lost; allow a few days for wrong dates.
+  if (dayFound < dayLost - 3 * 86400000) return 0;
+  const gapDays = Math.abs(dayFound - dayLost) / 86400000;
+  if (gapDays > 90) return 0;
+  const wa = lfWords(`${a.title} ${a.title} ${a.description}`);
+  const wb = lfWords(`${b.title} ${b.title} ${b.description}`);
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared++;
+  const la = lfWords(a.location ?? '');
+  const lb = lfWords(b.location ?? '');
+  let place = 0;
+  for (const w of la) if (lb.has(w)) place++;
+  let score = shared * 3 + Math.min(place, 2) * 2 + (a.category === b.category ? 2 : 0);
+  score += gapDays <= 3 ? 2 : gapDays <= 14 ? 1 : 0;
+  // Need at least one shared word, or the same place, to call it a possible match.
+  return shared + place === 0 ? 0 : score;
+}
+function lfMatches(post: LostFound, pool: LostFound[], max = 4) {
+  return pool
+    .filter((p) => p.id !== post.id && p.status === 'approved')
+    .map((p) => ({ p, s: lfScore(post, p) }))
+    .filter((x) => x.s >= 5)
+    .sort((x, y) => y.s - x.s)
+    .slice(0, max)
+    .map((x) => x.p.id);
+}
+/** All photos of a post: the older single photo first, then the newer list. */
+const lfPhotos = (p: LostFound) => [...(p.photo_path ? [{ path: p.photo_path, similar: false }] : []), ...(Array.isArray(p.photos) ? p.photos : [])];
+const presentLf = ({ photo_path: _p, photos: _ps, user_id: _u, ...p }: LostFound, extra: Record<string, unknown> = {}) => {
+  const photos = lfPhotos({ ...p, photo_path: _p, photos: _ps, user_id: _u } as LostFound).map((x) => ({ url: publicUrl(x.path), similar: !!x.similar }));
+  return { ...p, photos, photo_url: photos[0]?.url ?? null, ...extra };
+};
 
 toolsRouter.get('/lost-found', lostFound, optionalAuth, async (req, res) => {
   const { kind, category } = parse(z.object({ kind: z.enum(['lost', 'found']).optional(), category: z.string().max(20).optional() }), req.query);
@@ -212,11 +268,17 @@ toolsRouter.get('/lost-found', lostFound, optionalAuth, async (req, res) => {
   if (category) q = q.eq('category', category);
   const rows = check(await q) as LostFound[];
   const mine = req.auth ? (check(await db.from('lost_found_posts').select('*').eq('user_id', req.auth.userId).order('created_at', { ascending: false }).limit(30)) as LostFound[]) : [];
+  // Matches are looked for among every open post, not only the ones on the current filter.
+  const pool = kind || category ? (check(await db.from('lost_found_posts').select('*').eq('status', 'approved').limit(300)) as LostFound[]) : rows;
+  const withMatches = (r: LostFound) => (r.status === 'approved' || r.status === 'pending' ? lfMatches(r, pool) : []);
+  const matchIds = new Set([...rows, ...mine].flatMap(withMatches));
   // Resolved posts stay up for 14 days so people see the good news, then drop off.
   const cutoff = Date.now() - 14 * 86400000;
   res.json({
-    posts: rows.filter((r) => r.status === 'approved' || (r.resolved_at && Date.parse(r.resolved_at) > cutoff)).map((r) => presentLf(r, { mine: r.user_id === req.auth?.userId })),
-    mine: mine.map((r) => presentLf(r)),
+    posts: rows.filter((r) => r.status === 'approved' || (r.resolved_at && Date.parse(r.resolved_at) > cutoff)).map((r) => presentLf(r, { mine: r.user_id === req.auth?.userId, match_ids: withMatches(r) })),
+    mine: mine.map((r) => presentLf(r, { match_ids: withMatches(r) })),
+    // Every post that is named as a match, so the page can show it even if it is filtered out.
+    match_posts: pool.filter((p) => matchIds.has(p.id)).map((p) => presentLf(p, { mine: p.user_id === req.auth?.userId })),
     can_review: lfReviewer(req),
   });
 });
@@ -231,16 +293,23 @@ const lfSchema = z.object({
   contact_note: z.preprocess(blank, z.string().trim().max(200).optional()),
 });
 
-toolsRouter.post('/lost-found', lostFound, ...auth, upload.single('photo'), async (req, res) => {
+toolsRouter.post('/lost-found', lostFound, ...auth, lfUpload.array('photos', 4), async (req, res) => {
   if (!isVerified(req)) throw forbidden('Posting opens once your account is verified.');
   const input = parse(lfSchema, req.body);
   const open = (check(await db.from('lost_found_posts').select('id').eq('user_id', req.auth!.userId).in('status', ['pending', 'approved'])) as { id: string }[]).length;
   if (open >= 5) throw conflict('You already have 5 open posts. Mark one as found or returned first.');
-  const stored = req.file ? await saveFile(PUBLIC, `lost-found/${req.auth!.userId}`, req.file, { label: 'The photo' }) : null;
+  // "similar" lists, in the same order as the photos, which ones only look like the item.
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  const similar = String(req.body.similar ?? '').split(',');
+  const photos: { path: string; similar: boolean }[] = [];
+  for (const [i, f] of files.entries()) {
+    const s = await saveFile(PUBLIC, `lost-found/${req.auth!.userId}`, f, { label: `Photo ${i + 1}` });
+    photos.push({ path: s.path, similar: similar[i] === '1' });
+  }
   const row = check(
     await db
       .from('lost_found_posts')
-      .insert({ ...input, location: input.location ?? null, happened_on: input.happened_on ?? null, contact_note: input.contact_note ?? null, photo_path: stored?.path ?? null, user_id: req.auth!.userId })
+      .insert({ ...input, location: input.location ?? null, happened_on: input.happened_on ?? null, contact_note: input.contact_note ?? null, photo_path: null, ...(photos.length ? { photos } : {}), user_id: req.auth!.userId })
       .select('id')
       .single(),
   ) as { id: string };
@@ -260,7 +329,9 @@ toolsRouter.delete('/lost-found/:id', lostFound, ...auth, async (req, res) => {
   const { id } = parse(idParam, req.params);
   const p = check(await db.from('lost_found_posts').select('*').eq('id', id).maybeSingle()) as LostFound | null;
   if (!p || (p.user_id !== req.auth!.userId && !lfReviewer(req))) throw notFound();
-  if (p.photo_path) await removeFiles(PUBLIC, [p.photo_path]);
+  const paths = lfPhotos(p).map((x) => x.path);
+  if (paths.length) await removeFiles(PUBLIC, paths);
+
   check(await db.from('lost_found_posts').delete().eq('id', id));
   if (p.user_id !== req.auth!.userId) await audit(req, 'lost_found.removed', { type: 'lost_found', id }, { title: p.title });
   res.json({ ok: true });
@@ -269,7 +340,8 @@ toolsRouter.delete('/lost-found/:id', lostFound, ...auth, async (req, res) => {
 toolsRouter.get('/manage/lost-found', lostFound, ...auth, async (req, res) => {
   if (!lfReviewer(req)) throw forbidden();
   const rows = check(await db.from('lost_found_posts').select('*, profiles!lost_found_posts_user_id_fkey(full_name, phone)').eq('status', 'pending').order('created_at')) as unknown as (LostFound & { profiles: { full_name: string; phone: string | null } | null })[];
-  res.json(rows.map(({ profiles, ...r }) => presentLf(r, { poster: profiles })));
+  const pool = check(await db.from('lost_found_posts').select('*').eq('status', 'approved').limit(300)) as LostFound[];
+  res.json(rows.map(({ profiles, ...r }) => presentLf(r, { poster: profiles, matches: lfMatches(r as LostFound, pool, 3).map((id) => presentLf(pool.find((p) => p.id === id)!)) })));
 });
 
 toolsRouter.post('/manage/lost-found/:id/review', lostFound, ...auth, async (req, res) => {
@@ -281,6 +353,19 @@ toolsRouter.post('/manage/lost-found/:id/review', lostFound, ...auth, async (req
   if (!p || p.status !== 'pending') throw notFound();
   check(await db.from('lost_found_posts').update({ status: approve ? 'approved' : 'rejected', review_note: note || null, reviewed_by: req.auth!.userId, reviewed_at: new Date().toISOString() }).eq('id', id));
   await notify(p.user_id, 'lost_found', approve ? 'Your lost and found post is up' : 'Your lost and found post was not posted', approve ? p.title : `${p.title}: ${note}`, id);
+  if (approve) {
+    // Tell both sides when the new post looks like one already on the board.
+    const pool = check(await db.from('lost_found_posts').select('*').eq('status', 'approved').neq('id', id).limit(300)) as LostFound[];
+    const hits = lfMatches(p, pool, 4).map((mid) => pool.find((x) => x.id === mid)!);
+    if (hits.length) {
+      await notify(p.user_id, 'lost_found', p.kind === 'lost' ? 'Someone may have found your item' : 'This may belong to someone who posted', `${hits.length} possible match(es) for "${p.title}". Open Lost and found to look.`, id);
+      for (const h of hits) {
+        if (h.user_id === p.user_id) continue;
+        await notify(h.user_id, 'lost_found', h.kind === 'lost' ? 'Someone may have found your item' : 'The owner may have posted', `"${p.title}" may match your post "${h.title}". Open Lost and found to look.`, h.id);
+      }
+    }
+  }
+
   await audit(req, approve ? 'lost_found.approved' : 'lost_found.rejected', { type: 'lost_found', id }, {});
   res.json({ ok: true });
 });
