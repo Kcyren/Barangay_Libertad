@@ -159,14 +159,55 @@ export function PetsAdminPage() {
 }
 
 // ---------------------------------------------------------------------
+type OfficeRating = { office_id: string; office: string; count: number; average: number | null; last_30_days: { count: number; average: number | null }; stars: number[] };
+
+/** Average stars per office, for the Punong Barangay to see which office needs help. */
+function OfficeRatings() {
+  const { data } = useList<OfficeRating[]>('/manage/feedback/offices');
+  if (!data || data.length === 0) return null;
+  return (
+    <section aria-labelledby="fo-title" className="space-y-2">
+      <h2 id="fo-title" className="text-lg font-semibold">By office</h2>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {data.map((o) => {
+          const max = Math.max(1, ...o.stars);
+          const trend = o.last_30_days.average !== null && o.average !== null ? Math.round((o.last_30_days.average - o.average) * 10) / 10 : null;
+          return (
+            <li key={o.office_id} className="card space-y-2">
+              <p className="font-semibold">{o.office}</p>
+              <p className="text-2xl font-bold">{o.average ?? '—'} <span className="text-gold" aria-hidden>★</span><span className="sr-only"> out of 5</span></p>
+              <p className="text-sm text-muted">
+                {o.count} rating(s) · last 30 days: {o.last_30_days.count ? `${o.last_30_days.average}★ (${o.last_30_days.count})` : 'none'}
+                {trend !== null && trend !== 0 && o.last_30_days.count > 0 && <span className={trend > 0 ? 'text-ok' : 'text-danger'}> {trend > 0 ? '▲' : '▼'} {Math.abs(trend)}</span>}
+              </p>
+              <ul className="space-y-0.5" aria-label="Star breakdown">
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <li key={n} className="flex items-center gap-2 text-xs">
+                    <span className="w-6 text-right tabular-nums">{n}★</span>
+                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-canvas"><span className={`block h-full rounded-full ${n >= 4 ? 'bg-ok' : n === 3 ? 'bg-warn' : 'bg-danger'}`} style={{ width: `${(o.stars[n - 1]! / max) * 100}%` }} /></span>
+                    <span className="w-6 tabular-nums text-muted">{o.stars[n - 1]}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function FeedbackPage() {
+
   const { data, error } = useList<{ services: { service: string; count: number; average: number }[]; comments: { service_key: string; rating: number; comment: string; created_at: string }[] }>('/manage/feedback');
   return (
     <div className="space-y-4">
       <PageHeader title="Service feedback" subtitle="Ratings after requests and reports are finished. Comments are anonymous here." />
       {error && <Alert tone="danger">{error}</Alert>}
       {!data && !error && <Spinner />}
+      <OfficeRatings />
       {data?.services.length === 0 && <p className="text-muted">No feedback yet.</p>}
+      {data && data.services.length > 0 && <h2 className="text-lg font-semibold">By service</h2>}
       <ul className="grid gap-2 sm:grid-cols-2">
         {data?.services.map((s) => <li key={s.service} className="card"><p className="font-semibold">{s.service}</p><p className="text-2xl font-bold">{s.average} ★</p><p className="text-sm text-muted">{s.count} rating(s)</p></li>)}
       </ul>

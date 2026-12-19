@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { BudgetEditor, BudgetVsActual } from '../tools/BudgetPages';
 import { Link, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate } from '../../lib/age';
@@ -569,11 +570,14 @@ export function FundsPage() {
         </>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-3 no-print">
+      <div className="no-print"><BudgetVsActual year={period.year} /></div>
+
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 no-print">
         {[
           { to: '/community/transparency', title: t('Reports and documents', 'Mga ulat at dokumento'), text: t('Budgets, financial statements and other posted documents.', 'Budget, financial statement at iba pang dokumento.') },
           { to: '/community/projects', title: t('Projects', 'Mga proyekto'), text: t('Roads, drainage and buildings: status and photos.', 'Kalsada, kanal at gusali: kalagayan at larawan.') },
           { to: '/community/ordinances', title: t('Ordinances', 'Mga ordinansa'), text: t('Ordinances and resolutions passed by the council.', 'Mga ordinansa at resolusyon ng konseho.') },
+          { to: '/community/minutes', title: t('Session minutes', 'Katitikan ng sesyon'), text: t('What was discussed and decided at council sessions and assemblies.', 'Ano ang pinag-usapan at napagpasyahan sa mga sesyon at asembliya.') },
         ].map((c) => (
           <Link key={c.to} to={c.to} className="card group block transition hover:-translate-y-px hover:border-brand/40 hover:shadow">
             <p className="font-bold text-ink">{c.title} <span aria-hidden className="inline-block text-brand transition group-hover:translate-x-0.5">→</span></p>
@@ -616,6 +620,7 @@ export function FundsAdminPage() {
   const tabs = [
     { key: 'record', label: t('Money in and out', 'Pumasok at lumabas na pera') },
     { key: 'payments', label: t('Payment settings', 'Settings ng bayarin') },
+    { key: 'budget', label: t('Yearly budget', 'Taunang badyet') },
   ];
   return (
     <div className="space-y-4">
@@ -628,6 +633,8 @@ export function FundsAdminPage() {
       {!canEdit && <Alert tone="info" title={t('View only', 'Tingin lang')}>{t('Only the Barangay Treasurer can add money records, void them or change fees. You can look at everything here.', 'Ang Ingat-yaman lang ang puwedeng magdagdag o mag-void ng tala ng pera o magpalit ng bayad. Puwede mong tingnan ang lahat dito.')}</Alert>}
       {tab === 'record' && <RecordMoney readOnly={!canEdit} />}
       {tab === 'payments' && (canEdit ? <PaymentSettings /> : <fieldset disabled className="min-w-0"><PaymentSettings /></fieldset>)}
+      {tab === 'budget' && (canEdit ? <BudgetEditor /> : <fieldset disabled className="min-w-0"><BudgetEditor /></fieldset>)}
+
     </div>
   );
 }

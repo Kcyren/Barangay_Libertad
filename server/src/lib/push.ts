@@ -22,6 +22,10 @@ function linkFor(type: string, ref: string | null): string {
     case 'medicine': return '/health/medicines';
     case 'stock': return '/admin/medicines';
     case 'emergency': return '/announcements';
+    case 'appointment': return '/appointments';
+    case 'lost_found': return '/community/lost-found';
+    case 'project': return ref ? `/community/projects/${ref}` : '/community/projects';
+    case 'equipment': return '/admin/equipment';
     default: return '/notifications';
   }
 }

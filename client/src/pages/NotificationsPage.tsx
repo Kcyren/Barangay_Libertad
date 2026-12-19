@@ -16,6 +16,10 @@ function linkFor(n: NotificationItem): string | null {
   if (n.type === 'verification') return '/';
   if (n.type === 'stock') return '/admin/medicines';
   if (n.type === 'medicine') return '/health/medicines';
+  if (n.type === 'appointment') return '/appointments';
+  if (n.type === 'lost_found') return '/community/lost-found';
+  if (n.type === 'project') return `/community/projects/${n.reference_id}`;
+  if (n.type === 'equipment') return '/admin/equipment';
   return null;
 }
 

@@ -94,6 +94,15 @@ const AccountsAdminPage = lazy(() => freshImport(() => import('./pages/admin/Acc
 const OverviewPage = lazy(() => freshImport(() => import('./pages/admin/OverviewPage').then((m) => ({ default: m.OverviewPage }))));
 const TeamPage = lazy(() => freshImport(() => import('./pages/admin/TeamPage').then((m) => ({ default: m.TeamPage }))));
 const FundsAdminPage = lazy(() => freshImport(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsAdminPage }))));
+const AppointmentsPage = lazy(() => freshImport(() => import('./pages/tools/AppointmentsPages').then((m) => ({ default: m.AppointmentsPage }))));
+const AppointmentsAdminPage = lazy(() => freshImport(() => import('./pages/tools/AppointmentsPages').then((m) => ({ default: m.AppointmentsAdminPage }))));
+const LostFoundPage = lazy(() => freshImport(() => import('./pages/tools/LostFoundPages').then((m) => ({ default: m.LostFoundPage }))));
+const LostFoundAdminPage = lazy(() => freshImport(() => import('./pages/tools/LostFoundPages').then((m) => ({ default: m.LostFoundAdminPage }))));
+const MinutesPage = lazy(() => freshImport(() => import('./pages/tools/MinutesPages').then((m) => ({ default: m.MinutesPage }))));
+const MinutesAdminPage = lazy(() => freshImport(() => import('./pages/tools/MinutesPages').then((m) => ({ default: m.MinutesAdminPage }))));
+const EquipmentPage = lazy(() => freshImport(() => import('./pages/tools/EquipmentPage').then((m) => ({ default: m.EquipmentPage }))));
+const MonthlyReportsPage = lazy(() => freshImport(() => import('./pages/tools/MonthlyReportsPage').then((m) => ({ default: m.MonthlyReportsPage }))));
+const PreparednessPage = lazy(() => freshImport(() => import('./pages/tools/PreparednessPage').then((m) => ({ default: m.PreparednessPage }))));
 const StatsPage = lazy(() => freshImport(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage }))));
 
 /** Everyone sees the home page; signed-in users without a profile get a prompt there to finish it. */
@@ -148,6 +157,9 @@ export function App() {
             <Route path="community/projects/:id" element={<ProjectDetailPage />} />
             <Route path="community/transparency" element={<TransparencyPage />} />
             <Route path="community/ordinances" element={<OrdinancesPage />} />
+            <Route path="community/minutes" element={<MinutesPage />} />
+            <Route path="community/lost-found" element={<LostFoundPage />} />
+            <Route path="appointments" element={<RequireAuth><AppointmentsPage /></RequireAuth>} />
             <Route path="community/funds" element={<Navigate to="/transparency" replace />} />
             <Route path="transparency" element={<FundsPage />} />
             <Route path="account" element={<AccountPage />} />
@@ -195,7 +207,14 @@ export function App() {
             <Route path="admin/purok-leaders" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary']}><PurokLeadersPage /></RequireRole></RequireAuth>} />
             <Route path="admin/reverify" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary']}><ReverifyPage /></RequireRole></RequireAuth>} />
             <Route path="admin/resident-ids" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary']}><ResidentIdAdminPage /></RequireRole></RequireAuth>} />
-            <Route path="admin/funds" element={<RequireAuth><RequireRole roles={['barangay_admin', 'treasurer']}><FundsAdminPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/appointments" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary', 'treasurer', 'health_admin', 'sk_admin']}><AppointmentsAdminPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/lost-found" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary']}><LostFoundAdminPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/minutes" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary']}><MinutesAdminPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/equipment" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary', 'treasurer']}><EquipmentPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/monthly-reports" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary', 'treasurer', 'health_admin']}><MonthlyReportsPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/preparedness" element={<RequireAuth><RequireRole roles={['barangay_admin', 'tanod_admin', 'secretary']}><PreparednessPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/funds" element={
+<RequireAuth><RequireRole roles={['barangay_admin', 'treasurer']}><FundsAdminPage /></RequireRole></RequireAuth>} />
             <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
             <Route path="admin/population" element={<RequireAuth><RequireAnyAdmin><PopulationPage /></RequireAnyAdmin></RequireAuth>} />
             <Route path="admin/duties" element={<RequireAuth><RequireAnyAdmin><DutiesPage /></RequireAnyAdmin></RequireAuth>} />

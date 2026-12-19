@@ -377,13 +377,15 @@ function AssembliesAdmin() {
 }
 
 // ---------------------------------------------------------------------
-type ProjectRow = { id: string; title: string; description: string; location: string | null; purok_id: string | null; budget: number | null; in_charge: string | null; target_date: string | null; status: string };
+type ProjectRow = { id: string; title: string; description: string; location: string | null; purok_id: string | null; budget: number | null; in_charge: string | null; target_date: string | null; status: string; contractor?: string | null; start_date?: string | null; progress?: number | null; amount_spent?: number | null };
 
 function ProjectsAdmin() {
   const { hasRole, bootstrap } = useAuth();
   const { data, load } = useList<ProjectRow[]>('/projects');
   const { run, box } = useRun(load);
-  const empty = { title: '', description: '', location: '', purok_id: '', budget: '', in_charge: '', target_date: '', status: 'planned' };
+  const empty = { title: '', description: '', location: '', purok_id: '', budget: '', in_charge: '', target_date: '', status: 'planned', contractor: '', start_date: '', progress: '0', amount_spent: '' };
+  const [stage, setStage] = useState<'before' | 'during' | 'after'>('during');
+  const [upProgress, setUpProgress] = useState('');
   const [f, setF] = useState(empty);
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -391,7 +393,7 @@ function ProjectsAdmin() {
   const [pics, setPics] = useState<File[]>([]);
   const ph = usePhotos('project', (data ?? []).map((x) => x.id));
   if (!hasRole('barangay_admin')) return <Alert tone="info">Only the Barangay Admin manages projects.</Alert>;
-  const body = () => ({ ...f, location: f.location || null, purok_id: f.purok_id || null, budget: f.budget ? Number(f.budget) : null, in_charge: f.in_charge || null, target_date: f.target_date || null });
+  const body = () => ({ ...f, location: f.location || null, purok_id: f.purok_id || null, budget: f.budget ? Number(f.budget) : null, in_charge: f.in_charge || null, target_date: f.target_date || null, contractor: f.contractor || null, start_date: f.start_date || null, progress: Math.max(0, Math.min(100, Number(f.progress) || 0)), amount_spent: f.amount_spent ? Number(f.amount_spent) : null });
   return (
     <div className="space-y-4">
       {box}
@@ -401,7 +403,11 @@ function ProjectsAdmin() {
         <Field id="pj-l" label="Location"><input id="pj-l" className="field-input" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></Field>
         <Field id="pj-p" label="Purok"><select id="pj-p" className="field-input" value={f.purok_id} onChange={(e) => setF({ ...f, purok_id: e.target.value })}><option value="">—</option>{bootstrap?.puroks.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
         <Field id="pj-b" label="Budget (₱)"><input id="pj-b" type="number" min={0} className="field-input" value={f.budget} onChange={(e) => setF({ ...f, budget: e.target.value })} /></Field>
-        <Field id="pj-i" label="Contractor or office in charge"><input id="pj-i" className="field-input" value={f.in_charge} onChange={(e) => setF({ ...f, in_charge: e.target.value })} /></Field>
+        <Field id="pj-c" label="Contractor (company)"><input id="pj-c" className="field-input" value={f.contractor} onChange={(e) => setF({ ...f, contractor: e.target.value })} /></Field>
+        <Field id="pj-sp" label="Amount spent so far (₱)"><input id="pj-sp" type="number" min={0} className="field-input" value={f.amount_spent} onChange={(e) => setF({ ...f, amount_spent: e.target.value })} /></Field>
+        <Field id="pj-sd" label="Start date"><input id="pj-sd" type="date" className="field-input" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
+        <Field id="pj-pr" label="Work done (%)"><input id="pj-pr" type="number" min={0} max={100} className="field-input" value={f.progress} onChange={(e) => setF({ ...f, progress: e.target.value })} /></Field>
+        <Field id="pj-i" label="Office or person in charge"><input id="pj-i" className="field-input" value={f.in_charge} onChange={(e) => setF({ ...f, in_charge: e.target.value })} /></Field>
         <Field id="pj-d" label="Target date"><input id="pj-d" type="date" className="field-input" value={f.target_date} onChange={(e) => setF({ ...f, target_date: e.target.value })} /></Field>
         <Field id="pj-s" label="Status" hint="Marking it done tells residents who reported linked problems."><select id="pj-s" className="field-input" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>{['planned', 'ongoing', 'done', 'delayed'].map((s) => <option key={s}>{s}</option>)}</select></Field>
         <div className="sm:col-span-2"><Field id="pj-desc" label="Description"><textarea id="pj-desc" rows={2} className="field-input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field></div>
@@ -412,17 +418,21 @@ function ProjectsAdmin() {
         {data?.map((p) => (
           <li key={p.id} className="card space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span><span className="font-semibold">{p.title}</span> <ProjectStatus status={p.status} /><br /><span className="text-sm text-muted">{[p.location, p.budget !== null ? peso(p.budget) : null].filter(Boolean).join(' · ')}</span></span>
+              <span><span className="font-semibold">{p.title}</span> <ProjectStatus status={p.status} /><br /><span className="text-sm text-muted">{[p.location, p.budget !== null ? peso(p.budget) : null, `${p.status === 'done' ? 100 : p.progress ?? 0}% done`].filter(Boolean).join(' · ')}</span></span>
               <div className="flex gap-2">
-                <ManagePhotos type="project" id={p.id} photos={ph.photos[p.id]} onChange={ph.reload} />
+                <ManagePhotos type="project"
+ id={p.id} photos={ph.photos[p.id]} onChange={ph.reload} />
                 <Link className="btn-secondary" to={`/community/projects/${p.id}`}>View</Link>
-                <button className="btn-secondary" onClick={() => { setEditing(p.id); setF({ title: p.title, description: p.description, location: p.location ?? '', purok_id: p.purok_id ?? '', budget: p.budget?.toString() ?? '', in_charge: p.in_charge ?? '', target_date: p.target_date ?? '', status: p.status }); }}>Edit</button>
+                <button className="btn-secondary" onClick={() => { setEditing(p.id); setF({ title: p.title, description: p.description, location: p.location ?? '', purok_id: p.purok_id ?? '', budget: p.budget?.toString() ?? '', in_charge: p.in_charge ?? '', target_date: p.target_date ?? '', status: p.status, contractor: p.contractor ?? '', start_date: p.start_date ?? '', progress: String(p.progress ?? 0), amount_spent: p.amount_spent?.toString() ?? '' }); }}>Edit</button>
               </div>
             </div>
             {editing === p.id && (
-              <form className="flex flex-wrap items-end gap-2 border-t border-line pt-2" onSubmit={(e) => { e.preventDefault(); const fd = new FormData(); fd.set('note', note); if (photo) fd.set('photo', photo); void run(() => api(`/manage/projects/${p.id}/updates`, { method: 'POST', form: fd }), 'Update posted.').then(() => { setNote(''); setPhoto(null); }); }}>
+              <form className="flex flex-wrap items-end gap-2 border-t border-line pt-2" onSubmit={(e) => { e.preventDefault(); const fd = new FormData(); fd.set('note', note); if (photo) fd.set('photo', photo); fd.set('stage', stage); if (upProgress !== '') fd.set('progress', upProgress); void run(() => api(`/manage/projects/${p.id}/updates`, { method: 'POST', form: fd }), 'Update posted.').then(() => { setNote(''); setPhoto(null); if (upProgress !== '') setF((x) => ({ ...x, progress: upProgress })); setUpProgress(''); }); }}>
                 <Field id={`pu-${p.id}`} label="Progress update"><input id={`pu-${p.id}`} required className="field-input w-72" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+                <Field id={`ps-${p.id}`} label="Photo is from"><select id={`ps-${p.id}`} className="field-input" value={stage} onChange={(e) => setStage(e.target.value as typeof stage)}><option value="before">Before the work</option><option value="during">During the work</option><option value="after">After (finished)</option></select></Field>
+                <Field id={`pp-${p.id}`} label="New work done % (optional)"><input id={`pp-${p.id}`} type="number" min={0} max={100} className="field-input w-28" value={upProgress} onChange={(e) => setUpProgress(e.target.value)} /></Field>
                 <input type="file" accept="image/*" aria-label="Progress photo" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+
                 <button className="btn-secondary">Post update</button>
               </form>
             )}

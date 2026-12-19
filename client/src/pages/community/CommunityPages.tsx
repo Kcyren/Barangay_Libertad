@@ -7,6 +7,7 @@ import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { PhotoGallery, usePhotos } from '../../components/Photos';
 import { peso } from '../../components/services';
 import { SaverImage } from '../../components/SaverImage';
+import { useLang } from '../../lib/i18n';
 
 export { useFeature } from '../../lib/useFeature';
 import { useFeature } from '../../lib/useFeature';
@@ -35,7 +36,11 @@ const TILES = [
   { key: 'transparency', to: '/community/transparency', title: 'Transparency board', text: 'Budgets, spending reports and project lists.' },
   { key: 'funds', to: '/transparency', title: 'Barangay funds', text: 'Money in and out, fees, receipts. View and download.' },
   { key: 'ordinances', to: '/community/ordinances', title: 'Ordinances', text: 'Ordinances, resolutions and session minutes.' },
+  { key: 'ordinances', to: '/community/minutes', title: 'Session minutes', text: 'What the council discussed and decided, approved by the Punong Barangay.' },
+  { key: 'appointments', to: '/appointments', title: 'Book an appointment', text: 'Pick a time at the health center, Barangay Hall, Lupon, Treasurer or SK. No more waiting in line.' },
+  { key: 'lost_found', to: '/community/lost-found', title: 'Lost and found', text: 'Lost or found an item, pet or ID? Post it here; the office checks each post.' },
 ];
+
 
 export function CommunityPage() {
   const on = useFeature();
@@ -288,7 +293,7 @@ export function JobsPage() {
   );
 }
 
-type Project = { id: string; title: string; description: string; location: string | null; budget: number | null; in_charge: string | null; target_date: string | null; status: string; completed_at: string | null };
+type Project = { id: string; title: string; description: string; location: string | null; budget: number | null; in_charge: string | null; target_date: string | null; status: string; completed_at: string | null; contractor?: string | null; start_date?: string | null; progress?: number | null; amount_spent?: number | null };
 
 export function ProjectsPage() {
   const { data, error } = useLoad<Project[]>('/projects');
@@ -308,8 +313,15 @@ export function ProjectsPage() {
                 <p className="font-semibold">{p.title}</p>
                 <p className="text-sm text-muted">{[p.location, p.budget !== null ? peso(p.budget) : null, p.target_date ? `target ${formatDate(p.target_date)}` : null].filter(Boolean).join(' · ')}</p>
               </div>
-              <ProjectStatus status={p.status} />
+              <div className="flex flex-col items-end gap-1">
+                <ProjectStatus status={p.status} />
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-muted" aria-label={`${p.status === 'done' ? 100 : p.progress ?? 0}%`}>
+                  <span className="h-1.5 w-20 overflow-hidden rounded-full bg-canvas"><span className="block h-full rounded-full bg-brand" style={{ width: `${p.status === 'done' ? 100 : p.progress ?? 0}%` }} /></span>
+                  {p.status === 'done' ? 100 : p.progress ?? 0}%
+                </span>
+              </div>
             </Link>
+
           </li>
         ))}
       </ul>
@@ -322,37 +334,177 @@ export function ProjectStatus({ status }: { status: string }) {
   return <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${cls}`}>{status}</span>;
 }
 
+type PUpdate = { id: string; note: string; stage: 'before' | 'during' | 'after' | null; photo_url: string | null; created_at: string };
+type PComment = { id: string; body: string; is_problem: boolean; hidden_at: string | null; created_at: string; name: string; mine: boolean };
+
 export function ProjectDetailPage() {
   const { id } = useParams();
-  const { data, error } = useLoad<{ project: Project; updates: { id: string; note: string; photo_url: string | null; created_at: string }[]; linked_reports: number }>(`/projects/${id}`);
+  const { t } = useLang();
+  const { data, error } = useLoad<{ project: Project; updates: PUpdate[]; linked_reports: number }>(`/projects/${id}`);
   const ph = usePhotos('project', id ? [id] : []);
   if (!data) return error ? <Alert tone="danger">{error}</Alert> : <Spinner />;
   const p = data.project;
+  const progress = p.status === 'done' ? 100 : Math.max(0, Math.min(100, p.progress ?? 0));
+  const spentPct = p.budget && p.amount_spent != null ? Math.round((p.amount_spent / p.budget) * 100) : null;
+  const stages: { key: PUpdate['stage']; en: string; fil: string }[] = [
+    { key: 'before', en: 'Before', fil: 'Bago' },
+    { key: 'during', en: 'During the work', fil: 'Habang ginagawa' },
+    { key: 'after', en: 'After', fil: 'Pagkatapos' },
+  ];
+  const stagePhotos = stages.map((s) => ({ ...s, list: data.updates.filter((u) => (u.stage ?? 'during') === s.key && u.photo_url) })).filter((s) => s.list.length);
+  const late = p.status !== 'done' && p.target_date && p.target_date < new Date().toISOString().slice(0, 10);
+
   return (
     <div className="space-y-4">
       <PageHeader title={p.title} actions={<ProjectStatus status={p.status} />} />
-      <div className="card space-y-1">
+      <div className="card space-y-3">
+        <div>
+          <div className="flex items-baseline justify-between text-sm">
+            <span className="font-semibold">{t('Work done', 'Natapos na trabaho')}</span>
+            <span className="font-bold tabular-nums">{progress}%</span>
+          </div>
+          <div className="mt-1 h-3 overflow-hidden rounded-full bg-canvas" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label={t('Work done', 'Natapos na trabaho')}>
+            <div className={`h-full rounded-full ${p.status === 'delayed' || late ? 'bg-danger' : 'bg-brand'}`} style={{ width: `${progress}%` }} />
+          </div>
+          {late && <p className="mt-1 text-xs font-semibold text-danger">{t('Past the target date', 'Lampas na sa target na petsa')}</p>}
+        </div>
         {p.description && <p className="whitespace-pre-wrap">{p.description}</p>}
-        {p.location && <p><span className="font-semibold">Location:</span> {p.location}</p>}
-        {p.budget !== null && <p><span className="font-semibold">Budget:</span> {peso(p.budget)}</p>}
-        {p.in_charge && <p><span className="font-semibold">In charge:</span> {p.in_charge}</p>}
-        {p.target_date && <p><span className="font-semibold">Target date:</span> {formatDate(p.target_date)}</p>}
-        {p.completed_at && <p><span className="font-semibold">Completed:</span> {formatDate(p.completed_at)}</p>}
+        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {p.location && <div><dt className="inline font-semibold">{t('Location', 'Lugar')}: </dt><dd className="inline">{p.location}</dd></div>}
+          {p.contractor && <div><dt className="inline font-semibold">{t('Contractor', 'Kontratista')}: </dt><dd className="inline">{p.contractor}</dd></div>}
+          {p.in_charge && <div><dt className="inline font-semibold">{t('In charge', 'Namamahala')}: </dt><dd className="inline">{p.in_charge}</dd></div>}
+          {p.start_date && <div><dt className="inline font-semibold">{t('Started', 'Sinimulan')}: </dt><dd className="inline">{formatDate(p.start_date)}</dd></div>}
+          {p.target_date && <div><dt className="inline font-semibold">{t('Target finish', 'Target na tapos')}: </dt><dd className="inline">{formatDate(p.target_date)}</dd></div>}
+          {p.completed_at && <div><dt className="inline font-semibold">{t('Finished', 'Natapos')}: </dt><dd className="inline">{formatDate(p.completed_at)}</dd></div>}
+        </dl>
+        {p.budget !== null && (
+          <div className="rounded-xl bg-canvas p-3 text-sm">
+            <p><b>{t('Budget', 'Badyet')}:</b> {peso(p.budget)}{p.amount_spent != null && <> · <b>{t('Spent so far', 'Nagastos na')}:</b> {peso(p.amount_spent)} ({spentPct}%)</>}</p>
+            {spentPct !== null && (
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white" aria-hidden>
+                <div className={`h-full rounded-full ${spentPct > 100 ? 'bg-danger' : 'bg-[#e87a2a]'}`} style={{ width: `${Math.min(100, spentPct)}%` }} />
+              </div>
+            )}
+          </div>
+        )}
         <PhotoGallery photos={ph.photos[p.id]} alt={p.title} />
-        {data.linked_reports > 0 && <p className="text-sm text-muted">{data.linked_reports} resident report(s) are linked to this project.</p>}
+        {data.linked_reports > 0 && <p className="text-sm text-muted">{t(`${data.linked_reports} resident report(s) are linked to this project.`, `${data.linked_reports} ulat ng residente ang naka-ugnay sa proyektong ito.`)}</p>}
       </div>
-      <h2 className="text-lg font-semibold">Progress</h2>
-      {data.updates.length === 0 && <p className="text-muted">No updates yet.</p>}
+
+      {stagePhotos.length > 0 && (
+        <section className="card space-y-3">
+          <h2 className="text-lg font-semibold">{t('Photos: before, during and after', 'Mga larawan: bago, habang ginagawa at pagkatapos')}</h2>
+          {stagePhotos.map((s) => (
+            <div key={s.key}>
+              <h3 className="mb-1.5 text-sm font-bold uppercase tracking-wide text-muted">{t(s.en, s.fil)}</h3>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {s.list.map((u) => (
+                  <figure key={u.id} className="space-y-1">
+                    <SaverImage src={u.photo_url!} href={u.photo_url!} alt={u.note} className="aspect-[4/3] w-full rounded-lg object-cover" />
+                    <figcaption className="text-xs text-muted">{formatDate(u.created_at)}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <h2 className="text-lg font-semibold">{t('Updates', 'Mga update')}</h2>
+      {data.updates.length === 0 && <p className="text-muted">{t('No updates yet.', 'Wala pang update.')}</p>}
       <ul className="space-y-3">
         {data.updates.map((u) => (
           <li key={u.id} className="card space-y-2">
-            <p className="text-sm text-muted">{formatDateTime(u.created_at)}</p>
+            <p className="text-sm text-muted">{formatDateTime(u.created_at)}{u.stage && <> · <span className="font-semibold">{t(stages.find((s) => s.key === u.stage)!.en, stages.find((s) => s.key === u.stage)!.fil)}</span></>}</p>
             <p className="whitespace-pre-wrap">{u.note}</p>
-            {u.photo_url && <SaverImage src={u.photo_url} href={u.photo_url} alt="Progress photo" className="max-h-80 rounded-lg" />}
+            {u.photo_url && <SaverImage src={u.photo_url} href={u.photo_url} alt={t('Progress photo', 'Larawan ng progreso')} className="max-h-80 rounded-lg" />}
           </li>
         ))}
       </ul>
+
+      <ProjectComments id={p.id} />
     </div>
+  );
+}
+
+function ProjectComments({ id }: { id: string }) {
+  const { t } = useLang();
+  const { session: user } = useAuth();
+  const { data, error, load } = useLoad<{ comments: PComment[]; can_comment: boolean; can_moderate: boolean }>(`/projects/${id}/comments`);
+  const [body, setBody] = useState('');
+  const [problem, setProblem] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    setMsg('');
+    try {
+      await api(`/projects/${id}/comments`, { method: 'POST', json: { body, is_problem: problem } });
+      setBody('');
+      setProblem(false);
+      setMsg(problem ? t('Thank you. The barangay office was told about the problem.', 'Salamat. Naabisuhan ang tanggapan ng barangay tungkol sa problema.') : t('Your comment is posted.', 'Na-post ang iyong komento.'));
+      load();
+    } catch (x) {
+      setErr(errorMessage(x));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function hide(c: PComment) {
+    try {
+      await api(`/manage/project-comments/${c.id}/hide`, { method: 'POST', json: { hidden: !c.hidden_at } });
+      load();
+    } catch (x) {
+      setErr(errorMessage(x));
+    }
+  }
+
+  return (
+    <section className="card space-y-3" aria-labelledby="pc-title">
+      <div>
+        <h2 id="pc-title" className="text-lg font-semibold">{t('Comments from residents', 'Mga komento ng residente')}</h2>
+        <p className="text-sm text-muted">{t('Seen something wrong at the site, like unfinished work, poor quality or a safety risk? Tell the barangay here. Only your first name is shown.', 'May napansin bang mali sa lugar, gaya ng hindi tapos na trabaho, mababang kalidad o panganib? Sabihin dito sa barangay. Unang pangalan mo lang ang ipapakita.')}</p>
+      </div>
+      {error && <Alert tone="danger">{error}</Alert>}
+      {err && <Alert tone="danger">{err}</Alert>}
+      {msg && <Alert tone="ok">{msg}</Alert>}
+      {data?.can_comment ? (
+        <form onSubmit={submit} className="space-y-2">
+          <label htmlFor="pc-body" className="sr-only">{t('Your comment', 'Ang iyong komento')}</label>
+          <textarea id="pc-body" required minLength={2} maxLength={1000} rows={3} className="field-input" placeholder={t('Write your comment…', 'Isulat ang iyong komento…')} value={body} onChange={(e) => setBody(e.target.value)} />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={problem} onChange={(e) => setProblem(e.target.checked)} />
+            {t('This is a problem report (the office will be notified)', 'Ito ay ulat ng problema (aabisuhan ang tanggapan)')}
+          </label>
+          <button className="btn-primary" disabled={busy || body.trim().length < 2}>{busy ? t('Posting…', 'Ipinapadala…') : t('Post', 'I-post')}</button>
+        </form>
+      ) : data && (
+        <p className="rounded-xl bg-canvas p-3 text-sm">
+          {user ? t('Commenting opens once your account is verified.', 'Makakapagkomento ka kapag na-verify na ang iyong account.') : <><Link to="/login" className="font-semibold underline">{t('Sign in', 'Mag-sign in')}</Link> {t('to comment or report a problem.', 'para magkomento o mag-ulat ng problema.')}</>}
+        </p>
+      )}
+      {!data && !error && <Spinner />}
+      {data?.comments.length === 0 && <p className="text-sm text-muted">{t('No comments yet.', 'Wala pang komento.')}</p>}
+      <ul className="space-y-2">
+        {data?.comments.map((c) => (
+          <li key={c.id} className={`rounded-xl border p-3 ${c.hidden_at ? 'border-dashed opacity-60' : 'border-line'} ${c.is_problem ? 'bg-danger-soft/40' : ''}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span><b>{c.name}</b>{c.mine && <span className="text-muted"> ({t('you', 'ikaw')})</span>} · <span className="text-muted">{formatDateTime(c.created_at)}</span></span>
+              <span className="flex items-center gap-2">
+                {c.is_problem && <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger">{t('Problem report', 'Ulat ng problema')}</span>}
+                {c.hidden_at && <span className="text-xs font-semibold">{t('Hidden', 'Nakatago')}</span>}
+                {data.can_moderate && <button type="button" className="text-xs font-semibold underline" onClick={() => hide(c)}>{c.hidden_at ? t('Show again', 'Ipakita ulit') : t('Hide', 'Itago')}</button>}
+              </span>
+            </div>
+            <p className="mt-1 whitespace-pre-wrap">{c.body}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

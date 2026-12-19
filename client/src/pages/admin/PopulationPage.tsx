@@ -481,6 +481,8 @@ type Resident = {
   is_voter: boolean;
   is_pwd: boolean;
   is_solo_parent: boolean;
+  is_pregnant?: boolean;
+  needs_evacuation_help?: boolean;
   emergency_name: string | null;
   emergency_address: string | null;
   emergency_tel: string | null;
@@ -659,6 +661,8 @@ function ResidentForm({ resident, onClose }: { resident: Resident | null; onClos
     f.is_voter = !!resident?.is_voter;
     f.is_pwd = !!resident?.is_pwd;
     f.is_solo_parent = !!resident?.is_solo_parent;
+    f.is_pregnant = !!resident?.is_pregnant;
+    f.needs_evacuation_help = !!resident?.needs_evacuation_help;
     return f;
   });
   const [busy, setBusy] = useState(false);
@@ -788,6 +792,8 @@ function ResidentForm({ resident, onClose }: { resident: Resident | null; onClos
           {check('is_voter', t('Registered voter here', 'Rehistradong botante rito'))}
           {check('is_pwd', t('Person with disability (PWD)', 'Taong may kapansanan (PWD)'))}
           {check('is_solo_parent', t('Solo parent', 'Solo parent'))}
+          {check('is_pregnant', t('Pregnant', 'Buntis'))}
+          {check('needs_evacuation_help', t('Bedridden or needs help to evacuate', 'Nakaratay o kailangang tulungan sa paglikas'))}
         </div>
       </section>
 

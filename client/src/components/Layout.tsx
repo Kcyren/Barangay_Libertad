@@ -136,6 +136,9 @@ function useCrumb() {
     ['/community', t('Community', 'Komunidad')],
     ['/officials', t('Officials directory', 'Talaan ng mga opisyal')],
     ['/chats', t('Community chats', 'Mga chat')],
+    ['/appointments', t('Appointments', 'Mga appointment')],
+    ['/community/lost-found', t('Lost and found', 'Nawala at napulot')],
+    ['/community/minutes', t('Session minutes', 'Katitikan ng sesyon')],
     ['/posts', t('Announcements', 'Mga anunsyo')],
     ['/announcements', t('Announcements', 'Mga anunsyo')],
     ['/about', t('About', 'Tungkol sa amin')],
@@ -205,6 +208,8 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
             {link('/reports', 'flag', t('Resident reports', 'Mga ulat ng residente'))}
             {link('/programs', 'gift', t('Programs & distributions', 'Mga programa at ayuda'))}
             {link('/contact', 'chat', t('My messages', 'Aking mga mensahe'))}
+            {link('/appointments', 'grid', t('Appointments', 'Mga appointment'))}
+            {link('/community/lost-found', 'flag', t('Lost and found', 'Nawala at napulot'))}
             {link('/transparency', 'grid', t('Transparency board', 'Bukas na talaan ng pondo'))}
             {link('/community', 'leaf', t('Community', 'Komunidad'))}
             {link('/health/medicines', 'heart', t('Medicines', 'Mga gamot'))}
@@ -277,6 +282,8 @@ function TopNav() {
   const groups = useOfficeGroups();
   const badges = useBadges();
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // A menu near the right edge opens toward the left so it never runs off the screen.
+  const [alignRight, setAlignRight] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => setOpenKey(null), [pathname]);
   useEffect(() => {
@@ -305,14 +312,14 @@ function TopNav() {
     const total = m.items.reduce((n, x) => n + count(x.to), 0);
     return (
       <div key={m.key} className="relative shrink-0">
-        <button type="button" aria-expanded={isOpen} aria-haspopup="menu" onClick={() => setOpenKey(isOpen ? null : m.key)} className={pill(active)}>
+        <button type="button" aria-expanded={isOpen} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAlignRight(r.left > window.innerWidth / 2); setOpenKey(isOpen ? null : m.key); }} className={pill(active)}>
           <Icon name={m.icon} className={ic} />
           {m.label}
           {badge(total, active)}
           <svg viewBox="0 0 24 24" className={`h-4 w-4 transition ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
         </button>
         {isOpen && (
-          <div role="menu" className="menu-pop absolute left-0 top-full z-40 mt-2 w-[min(22rem,90vw)] rounded-2xl border border-line bg-surface p-2 shadow-[0_18px_40px_-12px_rgba(16,52,36,0.35)]">
+          <div role="menu" className={`menu-pop absolute top-full ${alignRight ? 'right-0 origin-top-right' : 'left-0'} z-40 mt-2 w-[min(22rem,90vw)] rounded-2xl border border-line bg-surface p-2 shadow-[0_18px_40px_-12px_rgba(16,52,36,0.35)]`}>
             {m.items.map((x) => (
               <NavLink key={x.to} to={x.to} end role="menuitem" className={({ isActive }) => `flex items-start gap-3 rounded-xl px-3 py-2.5 transition ${isActive ? 'bg-brand-soft' : 'hover:bg-canvas'}`}>
                 <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon name={x.icon} className="h-4 w-4" /></span>
@@ -329,6 +336,8 @@ function TopNav() {
   };
 
   const officeMenus: MenuDef[] = groups.map((g) => ({ key: g.key, label: g.title, icon: g.icon, items: g.tools }));
+  // With many items the bar is spread edge to edge; with only a few they stay together, so every account looks tidy.
+  const spread = (isOffice ? officeMenus.length + 2 : 11 + (isAdmin ? officeMenus.length + 1 : 0)) >= 9;
   const publicMore: MenuDef = {
     key: 'more',
     label: t('More', 'Iba pa'),
@@ -344,7 +353,7 @@ function TopNav() {
 
   return (
     <nav ref={navRef} aria-label={t('Main menu', 'Pangunahing menu')} className="hidden border-t border-[#e3ece8] lg:block">
-      <div className="nav-row mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-0.5 px-6 py-2 lg:px-9">
+      <div className={`nav-row mx-auto flex max-w-[1600px] flex-wrap items-center gap-0.5 px-6 py-2 lg:px-9 ${spread ? 'justify-between' : 'gap-1.5 [&>:last-child]:ml-auto'}`}>
         {isOffice ? (
           <>
             {link('/admin', 'grid', t('Dashboard', 'Pangunahing pahina'), true)}
@@ -363,7 +372,8 @@ function TopNav() {
             {link('/community', 'leaf', t('Community', 'Komunidad'))}
             {link('/health/medicines', 'heart', t('Medicines', 'Mga gamot'))}
             {me?.profile ? (
-              menu({ ...publicMore, items: [...([{ to: '/chats', icon: 'chat', label: t('Community chats', 'Mga chat'), sub: t('Group chats for your purok and groups', 'Mga group chat ng purok at grupo') }, { to: '/contact', icon: 'inbox', label: t('My messages', 'Aking mga mensahe'), sub: t('Messages with the barangay office', 'Mensahe sa opisina ng barangay') }] as typeof publicMore.items), ...publicMore.items.filter((x) => !['/transparency', '/community', '/health/medicines'].includes(x.to))] })
+              menu({ ...publicMore, items: [...([{ to: '/chats', icon: 'chat', label: t('Community chats', 'Mga chat'), sub: t('Group chats for your purok and groups', 'Mga group chat ng purok at grupo') }, { to: '/contact', icon: 'inbox', label: t('My messages', 'Aking mga mensahe'), sub: t('Messages with the barangay office', 'Mensahe sa opisina ng barangay') }, { to: '/appointments', icon: 'grid', label: t('Appointments', 'Mga appointment'), sub: t('Book a time at the health center or an office', 'Mag-book ng oras sa health center o opisina') }, { to: '/community/lost-found', icon: 'flag', label: t('Lost and found', 'Nawala at napulot'), sub: t('Lost items, pets and IDs', 'Nawalang gamit, alaga at ID') }] as typeof publicMore.items)
+, ...publicMore.items.filter((x) => !['/transparency', '/community', '/health/medicines'].includes(x.to))] })
             ) : (
               <NavLink to="/help" className={({ isActive }) => `nav-pill flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-[0.85rem] font-semibold ${isActive ? 'border-danger bg-danger text-white' : 'border-danger/30 text-danger hover:bg-danger-soft'}`}><Icon name="flag" className="h-[17px] w-[17px]" />{t('Get help now', 'Humingi ng tulong')}</NavLink>
             )}

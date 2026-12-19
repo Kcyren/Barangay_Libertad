@@ -29,6 +29,7 @@ import { extrasRouter } from './routes/extras.js';
 import { fundsRouter } from './routes/funds.js';
 import { residentIdsRouter } from './routes/residentIds.js';
 import { populationRouter } from './routes/population.js';
+import { toolsRouter } from './routes/tools.js';
 
 export function createApp() {
   const app = express();
@@ -44,7 +45,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
-  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter, chatsRouter, reportsRouter, alertsRouter, searchRouter, requestsRouter, residentReportsRouter, programsRouter, contactRouter, protectionRouter, operationsRouter, communityRouter, extrasRouter, fundsRouter, residentIdsRouter, populationRouter, photosRouter, messagesRouter, stockRouter, badgesRouter);
+  app.use('/api', publicRouter, meRouter, adminRouter, officialsRouter, postsRouter, chatsRouter, reportsRouter, alertsRouter, searchRouter, requestsRouter, residentReportsRouter, programsRouter, contactRouter, protectionRouter, operationsRouter, communityRouter, extrasRouter, fundsRouter, residentIdsRouter, populationRouter, toolsRouter, photosRouter, messagesRouter, stockRouter, badgesRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });

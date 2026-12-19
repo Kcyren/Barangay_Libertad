@@ -137,7 +137,7 @@ communityRouter.put('/manage/health/schedules', health, ...auth, async (req, res
 type Slot = { id: string; service: string; slot_date: string; start_time: string; end_time: string; capacity: number };
 
 communityRouter.get('/health/slots', health, ...auth, async (req, res) => {
-  const slots = check(await db.from('appointment_slots').select('*').gte('slot_date', todayIso()).order('slot_date').order('start_time').limit(200)) as Slot[];
+  const slots = check(await db.from('appointment_slots').select('*').eq('office', 'health').gte('slot_date', todayIso()).order('slot_date').order('start_time').limit(200)) as Slot[];
   const ids = slots.map((s) => s.id);
   const booked = ids.length ? (check(await db.from('appointments').select('id, slot_id, user_id, status').in('slot_id', ids).eq('status', 'booked')) as { id: string; slot_id: string; user_id: string }[]) : [];
   const mine = check(await db.from('appointments').select('id, slot_id, status, reason, appointment_slots(service, slot_date, start_time, end_time)').eq('user_id', req.auth!.userId).order('created_at', { ascending: false }).limit(20));
@@ -182,7 +182,7 @@ communityRouter.post('/manage/health/slots', health, ...auth, async (req, res) =
 communityRouter.get('/manage/health/slots', health, ...auth, async (req, res) => {
   await assertHealth(req);
   const { date } = parse(z.object({ date: isoDate.optional() }), req.query);
-  const slots = check(await db.from('appointment_slots').select('*').eq('slot_date', date ?? todayIso()).order('start_time')) as Slot[];
+  const slots = check(await db.from('appointment_slots').select('*').eq('office', 'health').eq('slot_date', date ?? todayIso()).order('start_time')) as Slot[];
   const ids = slots.map((s) => s.id);
   const appts = ids.length
     ? (check(await db.from('appointments').select('id, slot_id, status, reason, profiles(full_name, phone)').in('slot_id', ids).neq('status', 'cancelled')) as unknown as { slot_id: string }[])
@@ -536,7 +536,7 @@ communityRouter.get('/projects/:id', projects, async (req, res) => {
   const { id } = parse(idParam, req.params);
   const p = check(await db.from('projects').select('*').eq('id', id).maybeSingle()) as Project | null;
   if (!p) throw notFound();
-  const updates = check(await db.from('project_updates').select('id, note, photo_path, created_at').eq('project_id', id).order('created_at', { ascending: false })) as { photo_path: string | null }[];
+  const updates = check(await db.from('project_updates').select('id, note, stage, photo_path, created_at').eq('project_id', id).order('created_at', { ascending: false })) as { photo_path: string | null }[];
   const { count } = await db.from('resident_reports').select('id', { count: 'exact', head: true }).eq('project_id', id);
   res.json({ project: p, updates: updates.map(({ photo_path, ...u }) => ({ ...u, photo_url: publicUrl(photo_path) })), linked_reports: count ?? 0 });
 });
@@ -550,6 +550,10 @@ const projectSchema = z.object({
   in_charge: z.string().trim().max(200).nullable().default(null),
   target_date: isoDate.nullable().default(null),
   status: z.enum(['planned', 'ongoing', 'done', 'delayed']).default('planned'),
+  contractor: z.string().trim().max(200).nullable().default(null),
+  start_date: isoDate.nullable().default(null),
+  progress: z.number().int().min(0).max(100).default(0),
+  amount_spent: z.number().min(0).max(1e12).nullable().default(null),
 });
 
 /** When a project is done, residents who reported the same problem are told. */
@@ -585,9 +589,11 @@ communityRouter.put('/manage/projects/:id', projects, ...auth, requireRole(...RE
 
 communityRouter.post('/manage/projects/:id/updates', projects, ...auth, requireRole(...RECORDS), upload.single('photo'), async (req, res) => {
   const { id } = parse(idParam, req.params);
-  const { note } = parse(z.object({ note: z.string().trim().min(1).max(2000) }), req.body);
+  const { note, stage, progress } = parse(z.object({ note: z.string().trim().min(1).max(2000), stage: z.enum(['before', 'during', 'after']).default('during'), progress: z.coerce.number().int().min(0).max(100).optional() }), req.body);
   const stored = req.file ? await saveFile(PUBLIC, `projects/${id}`, req.file, { label: 'The photo' }) : null;
-  check(await db.from('project_updates').insert({ project_id: id, note, photo_path: stored?.path ?? null, posted_by: req.auth!.userId }));
+  check(await db.from('project_updates').insert({ project_id: id, note, stage, photo_path: stored?.path ?? null, posted_by: req.auth!.userId }));
+  // A progress number with the update moves the project bar too.
+  if (progress !== undefined) check(await db.from('projects').update({ progress }).eq('id', id));
   res.status(201).json({ ok: true });
 });
 

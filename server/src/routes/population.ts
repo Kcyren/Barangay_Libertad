@@ -166,6 +166,8 @@ const residentBody = z.object({
   is_voter: z.boolean().default(false),
   is_pwd: z.boolean().default(false),
   is_solo_parent: z.boolean().default(false),
+  is_pregnant: z.boolean().default(false),
+  needs_evacuation_help: z.boolean().default(false),
   emergency_name: optionalText(120),
   emergency_address: optionalText(200),
   emergency_tel: optionalText(30),

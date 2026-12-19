@@ -232,18 +232,21 @@ const feedback = requireFeature('feedback');
 extrasRouter.post('/feedback', feedback, ...auth, async (req, res) => {
   const input = parse(z.object({ target_type: z.enum(['request', 'report']), target_id: z.uuid(), rating: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() }), req.body);
   let serviceKey: string;
+  let officeId: string | null = null;
   if (input.target_type === 'request') {
-    const r = check(await db.from('document_requests').select('user_id, status, request_types(name)').eq('id', input.target_id).maybeSingle()) as unknown as { user_id: string; status: string; request_types: { name: string } | null } | null;
+    const r = check(await db.from('document_requests').select('user_id, status, request_types(name, handled_by_office_id)').eq('id', input.target_id).maybeSingle()) as unknown as { user_id: string; status: string; request_types: { name: string; handled_by_office_id: string } | null } | null;
     if (!r || r.user_id !== req.auth!.userId) throw notFound();
     if (!['released', 'denied'].includes(r.status)) throw conflict('You can rate it once it is finished.');
     serviceKey = r.request_types?.name ?? 'Request';
+    officeId = r.request_types?.handled_by_office_id ?? null;
   } else {
-    const r = check(await db.from('resident_reports').select('user_id, status, category').eq('id', input.target_id).maybeSingle()) as { user_id: string | null; status: string; category: string } | null;
+    const r = check(await db.from('resident_reports').select('user_id, status, category, assigned_office_id').eq('id', input.target_id).maybeSingle()) as { user_id: string | null; status: string; category: string; assigned_office_id: string | null } | null;
     if (!r || r.user_id !== req.auth!.userId) throw notFound();
     if (!['resolved', 'closed', 'rejected'].includes(r.status)) throw conflict('You can rate it once it is closed.');
     serviceKey = `Report: ${r.category}`;
+    officeId = r.assigned_office_id;
   }
-  const { error } = await db.from('service_feedback').insert({ ...input, comment: input.comment || null, service_key: serviceKey, user_id: req.auth!.userId });
+  const { error } = await db.from('service_feedback').insert({ ...input, comment: input.comment || null, service_key: serviceKey, office_id: officeId, user_id: req.auth!.userId });
   if (error?.code === '23505') throw conflict('You already rated this.');
   if (error) throw error;
   res.status(201).json({ ok: true });

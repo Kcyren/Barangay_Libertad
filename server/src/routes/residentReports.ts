@@ -370,7 +370,8 @@ residentReportsRouter.post('/manage/resident-reports/:id/update', upload.single(
   }
   // Every change the resident can see notifies them.
   if (r.user_id && !input.is_internal && (newStatus || input.message)) {
-    await notify(r.user_id, 'report', `Report ${r.report_number}: ${newStatus ? STATUS_TEXT[newStatus] : 'New reply from the office'}`, input.message ?? r.title, id);
+    const closing = !!newStatus && ['resolved', 'closed', 'rejected'].includes(newStatus);
+    await notify(r.user_id, 'report', `Report ${r.report_number}: ${newStatus ? STATUS_TEXT[newStatus] : 'New reply from the office'}`, `${input.message ?? r.title}${closing ? ' Please rate how we handled it: open the report and tap the stars.' : ''}`, id);
   }
   if (change.assigned_to) {
     await notify(change.assigned_to as string, 'report', 'A report was assigned to you', `${r.report_number}: ${r.title}`, id);
