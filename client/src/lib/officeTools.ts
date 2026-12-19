@@ -1,6 +1,7 @@
 /**
  * The office tools, grouped. One list feeds both the Office dashboard and the
  * sidebar, so they always match, and each person only sees what their role allows.
+ * Names are short and plain; every word has an English and a Filipino version.
  */
 import { useAuth } from '../context/AuthContext';
 import { useLang } from './i18n';
@@ -12,7 +13,9 @@ export function useOfficeGroups(): OfficeGroup[] {
   const { hasRole, me } = useAuth();
   const { t } = useLang();
   const manages = (me?.managedOffices.length ?? 0) > 0;
-  const brgy = hasRole('barangay_admin');
+  const records = hasRole('barangay_admin', 'secretary');
+  const money = hasRole('barangay_admin', 'treasurer');
+  const health = hasRole('barangay_admin', 'health_admin');
   const sup = hasRole('super_admin');
   const tool = (show: boolean, to: string, en: string, fil: string, subEn: string, subFil: string, icon: string): OfficeTool | false =>
     show && { to, label: t(en, fil), sub: t(subEn, subFil), icon };
@@ -21,44 +24,43 @@ export function useOfficeGroups(): OfficeGroup[] {
     {
       key: 'residents',
       icon: 'users',
-      title: t('Residents and records', 'Residente at talaan'),
-      sub: t('Who lives in the barangay, and their IDs', 'Sino ang nakatira sa barangay, at ang kanilang ID'),
+      title: t('Residents', 'Mga residente'),
+      sub: t('People who live in the barangay, and their IDs', 'Mga nakatira sa barangay, at ang kanilang ID'),
       tools: [
-        tool(brgy, '/admin/verifications', 'Verify residents', 'I-verify ang residente', 'Approve people who signed up online', 'Aprubahan ang nag-sign up online', 'shield'),
-        tool(brgy, '/admin/resident-ids', 'Resident IDs', 'Mga Resident ID', 'Check ID applications, print and hand over IDs', 'Suriin ang aplikasyon, i-print at ibigay ang ID', 'file'),
-        tool(true, '/admin/population', 'Population', 'Populasyon', 'How many live here; add or remove a person', 'Ilan ang nakatira; magdagdag o mag-alis ng tao', 'chart'),
-        tool(brgy, '/admin/users', 'Accounts', 'Mga account', 'Online accounts; suspend one if misused', 'Mga online account; i-suspend kung inaabuso', 'users'),
-        tool(brgy, '/admin/households', 'Households', 'Mga sambahayan', 'Group residents into families', 'Ipangkat ang residente sa pamilya', 'home'),
-        tool(brgy, '/admin/purok-leaders', 'Purok leaders', 'Mga lider ng purok', 'Choose the leader of each purok', 'Pumili ng lider ng bawat purok', 'users'),
-        tool(brgy, '/admin/reverify', 'Address re-verification', 'Muling pag-verify ng tirahan', 'Check proofs when someone changes address', 'Suriin ang patunay kapag lumipat ng tirahan', 'home'),
-        tool(hasRole('barangay_admin', 'health_admin'), '/admin/pets', 'Pets', 'Mga alagang hayop', 'Dogs and cats and their rabies shots', 'Aso, pusa at ang kanilang bakuna sa rabies', 'heart'),
+        tool(records, '/admin/verifications', 'New sign-ups', 'Bagong nag-sign up', 'Approve or decline people who signed up online', 'Aprubahan o tanggihan ang nag-sign up online', 'shield'),
+        tool(records, '/admin/resident-ids', 'Resident IDs', 'Mga Resident ID', 'Check applications, print and hand over IDs', 'Suriin ang aplikasyon, i-print at ibigay ang ID', 'file'),
+        tool(true, '/admin/population', 'Population', 'Populasyon', 'Everyone who lives here; add, remove, record a death', 'Lahat ng nakatira; magdagdag, mag-alis, magtala ng pumanaw', 'chart'),
+        tool(records, '/admin/households', 'Families', 'Mga pamilya', 'Group residents into households', 'Ipangkat ang residente sa sambahayan', 'home'),
+        tool(records, '/admin/reverify', 'Address changes', 'Paglipat ng tirahan', 'Check proof when someone moves', 'Suriin ang patunay kapag may lumipat', 'home'),
+        tool(records, '/admin/purok-leaders', 'Purok leaders', 'Mga lider ng purok', 'Choose the leader of each purok', 'Pumili ng lider ng bawat purok', 'users'),
+        tool(records || sup, '/admin/users', 'Online accounts', 'Mga online account', 'Find an account; stop one that is misused', 'Hanapin ang account; ihinto kung inaabuso', 'user'),
       ],
     },
     {
-      key: 'services',
+      key: 'requests',
       icon: 'file',
-      title: t('Requests and services', 'Hiling at serbisyo'),
+      title: t('Requests', 'Mga hiling'),
       sub: t('What residents ask the office for', 'Mga hinihiling ng residente sa opisina'),
       tools: [
-        tool(manages, '/admin/requests', 'Document requests', 'Hiling na dokumento', 'Approve clearances and certificates people asked for', 'Aprubahan ang hiniling na clearance at sertipiko', 'file'),
-        tool(manages, '/admin/resident-reports', 'Resident reports', 'Ulat ng residente', 'Problems residents reported, like broken lights', 'Problemang inireport, gaya ng sirang ilaw', 'flag'),
-        tool(true, '/admin/desk', 'Assisted desk', 'Assisted desk', 'File a request for someone at the hall', 'Gumawa ng hiling para sa nasa hall', 'users'),
-        tool(brgy, '/admin/request-types', 'Request types and fees', 'Uri ng hiling at bayad', 'Set the papers people can ask for and their fees', 'Itakda ang puwedeng hilingin at ang bayad', 'settings'),
-        tool(brgy, '/admin/pickup-slots', 'Pickup slots', 'Oras ng pagkuha', 'Days and times people can claim papers', 'Araw at oras ng pagkuha ng papeles', 'grid'),
-        tool(brgy, '/admin/feedback', 'Service feedback', 'Puna sa serbisyo', 'What residents said about our service', 'Sinabi ng residente tungkol sa serbisyo', 'heart'),
-        tool(hasRole('barangay_admin', 'health_admin'), '/admin/medicines', 'Medicine stock', 'Stock ng gamot', 'Health center medicines, requests and warnings', 'Gamot sa health center, hiling at babala', 'heart'),
+        tool(manages, '/admin/requests', 'Document requests', 'Hiling na dokumento', 'Clearances and certificates people asked for', 'Clearance at sertipikong hiniling', 'file'),
+        tool(true, '/admin/desk', 'Help at the hall', 'Tulong sa hall', 'Make a request for someone who walked in', 'Gumawa ng hiling para sa pumunta sa hall', 'users'),
+        tool(manages, '/admin/resident-reports', 'Problems reported', 'Inireport na problema', 'Broken lights, garbage, noise and other reports', 'Sirang ilaw, basura, ingay at iba pa', 'flag'),
+        tool(health, '/admin/medicines', 'Medicines', 'Mga gamot', 'Health center stock and medicine requests', 'Stock ng health center at hiling na gamot', 'heart'),
+        tool(health, '/admin/pets', 'Pets', 'Mga alagang hayop', 'Dogs, cats and rabies shots', 'Aso, pusa at bakuna sa rabies', 'heart'),
+        tool(records, '/admin/pickup-slots', 'Pickup times', 'Oras ng pagkuha', 'Days and times people can claim papers', 'Araw at oras ng pagkuha ng papeles', 'grid'),
+        tool(records, '/admin/feedback', 'Feedback', 'Puna', 'What residents said about our service', 'Sinabi ng residente tungkol sa serbisyo', 'heart'),
       ],
     },
     {
-      key: 'programs',
+      key: 'money',
       icon: 'gift',
-      title: t('Programs and money', 'Programa at pondo'),
-      sub: t('Assistance, distributions and funds', 'Tulong, pamamahagi at pondo'),
+      title: t('Money and aid', 'Pera at tulong'),
+      sub: t('Payments, funds and help programs', 'Bayarin, pondo at programang tulong'),
       tools: [
-        tool(manages, '/admin/distributions', 'Programs and distributions', 'Programa at pamamahagi', 'Relief goods, school supplies, sign-ups', 'Ayuda, gamit pang-eskwela, pagpaparehistro', 'gift'),
-        tool(brgy, '/admin/programs', '4Ps and assistance programs', '4Ps at mga programang tulong', 'Lists of 4Ps and other aid beneficiaries', 'Listahan ng 4Ps at ibang benepisyaryo', 'gift'),
-        tool(brgy, '/admin/funds', 'Payments and funds', 'Bayarin at pondo', 'Record money in and out for the public board', 'Itala ang pumasok at lumabas na pera', 'chart'),
-        tool(manages, '/admin/stats', 'Monthly summary', 'Buwanang buod', 'Monthly numbers for your reports', 'Buwanang bilang para sa ulat', 'chart'),
+        tool(money, '/admin/funds', 'Payments and funds', 'Bayarin at pondo', 'Money in and out, shown on the public board', 'Pumasok at lumabas na pera, nasa pampublikong board', 'chart'),
+        tool(manages, '/admin/distributions', 'Aid and sign-ups', 'Ayuda at pagpaparehistro', 'Relief goods, school supplies, program sign-ups', 'Relief goods, gamit pang-eskwela, pagpaparehistro', 'gift'),
+        tool(records, '/admin/programs', '4Ps and aid lists', '4Ps at listahan ng tulong', 'Who gets 4Ps and other help', 'Sino ang tumatanggap ng 4Ps at iba pang tulong', 'gift'),
+        tool(manages || money, '/admin/stats', 'Monthly summary', 'Buwanang buod', 'Numbers for your monthly report', 'Bilang para sa buwanang ulat', 'chart'),
       ],
     },
     {
@@ -67,12 +69,12 @@ export function useOfficeGroups(): OfficeGroup[] {
       title: t('Posts and messages', 'Post at mensahe'),
       sub: t('Talking with the community', 'Pakikipag-usap sa komunidad'),
       tools: [
-        tool(manages, '/admin/posts/new', 'New post', 'Bagong post', 'Write an announcement with pictures', 'Sumulat ng anunsyo na may larawan', 'news'),
-        tool(manages, '/admin/posts', 'Posts', 'Mga post', 'Edit or remove what was posted', 'I-edit o alisin ang nai-post', 'news'),
-        tool(true, '/admin/inbox', 'Messages from residents', 'Mensahe ng residente', 'Answer questions residents sent', 'Sagutin ang tanong ng residente', 'inbox'),
-        tool(manages, '/admin/community', 'Community tools', 'Gamit pangkomunidad', 'Events, polls, jobs, volunteers, projects', 'Event, botohan, trabaho, boluntaryo, proyekto', 'leaf'),
-        tool(manages, '/admin/officials', 'Officials directory', 'Talaan ng opisyal', 'Who works in each office', 'Sino ang nasa bawat opisina', 'users'),
-        tool(true, '/admin/reports', 'Flagged content', 'Inireport na nilalaman', 'Posts or comments people said are wrong', 'Post o komentong inireport', 'flag'),
+        tool(manages, '/admin/posts/new', 'Write a post', 'Sumulat ng post', 'An announcement with pictures', 'Anunsyo na may larawan', 'news'),
+        tool(manages, '/admin/posts', 'All posts', 'Lahat ng post', 'Edit or remove what was posted', 'I-edit o alisin ang nai-post', 'news'),
+        tool(true, '/admin/inbox', 'Messages', 'Mga mensahe', 'Answer questions residents sent', 'Sagutin ang tanong ng residente', 'inbox'),
+        tool(manages, '/admin/community', 'Events and more', 'Event at iba pa', 'Events, polls, jobs, volunteers, projects', 'Event, botohan, trabaho, boluntaryo, proyekto', 'leaf'),
+        tool(manages, '/admin/officials', 'Officials list', 'Listahan ng opisyal', 'Who works in each office', 'Sino ang nasa bawat opisina', 'users'),
+        tool(true, '/admin/reports', 'Reported posts', 'Inireport na post', 'Posts or comments people said are wrong', 'Post o komentong inireport', 'flag'),
       ],
     },
     {
@@ -81,21 +83,23 @@ export function useOfficeGroups(): OfficeGroup[] {
       title: t('Safety', 'Kaligtasan'),
       sub: t('Emergencies and protection', 'Emerhensiya at proteksyon'),
       tools: [
-        tool(brgy, '/admin/alerts', 'Emergency alert', 'Babala sa emerhensiya', 'Warn everyone about a typhoon, flood or fire', 'Babalaan ang lahat sa bagyo, baha o sunog', 'flag'),
-        tool(!!me?.roles.includes('vawc_desk'), '/admin/protection', 'Confidential desk', 'Kumpidensyal na desk', 'Private VAWC and child protection cases', 'Pribadong kaso ng VAWC at proteksyon ng bata', 'shield'),
+        tool(hasRole('barangay_admin', 'tanod_admin'), '/admin/alerts', 'Emergency alert', 'Babala sa emerhensiya', 'Warn everyone about a typhoon, flood or fire', 'Babalaan ang lahat sa bagyo, baha o sunog', 'flag'),
+        tool(!!me?.roles.includes('vawc_desk'), '/admin/protection', 'Private cases', 'Pribadong kaso', 'VAWC and child protection', 'VAWC at proteksyon ng bata', 'shield'),
       ],
     },
     {
-      key: 'system',
+      key: 'setup',
       icon: 'settings',
-      title: t('System', 'Sistema'),
-      sub: t('For the System Administrator', 'Para sa System Administrator'),
+      title: t('Setup and records', 'Setup at talaan'),
+      sub: t('Settings, roles and history', 'Setting, tungkulin at kasaysayan'),
       tools: [
-        tool(sup, '/admin/team', 'Team and roles', 'Team at mga tungkulin', 'Give office accounts their jobs', 'Bigyan ng tungkulin ang mga account', 'users'),
-        tool(sup, '/admin/settings', 'Barangay settings', 'Setting ng barangay', 'Barangay name, address and officials', 'Pangalan, tirahan at opisyal ng barangay', 'settings'),
-        tool(sup, '/admin/features', 'Optional modules', 'Opsyonal na module', 'Turn parts of the website on or off', 'Buksan o isara ang bahagi ng website', 'grid'),
-        tool(sup, '/admin/audit', 'Audit log', 'Talaan ng aktibidad', 'See who did what, and when', 'Tingnan kung sino ang gumawa ng ano at kailan', 'file'),
-        tool(brgy, '/admin/exports', 'Backups', 'Backup', 'Download a copy of all records', 'I-download ang kopya ng lahat ng tala', 'inbox'),
+        tool(records || money, '/admin/request-types', 'Papers and fees', 'Papeles at bayad', 'What people can ask for, and the fee', 'Ano ang puwedeng hilingin, at ang bayad', 'settings'),
+        tool(sup, '/admin/team', 'Staff and roles', 'Staff at tungkulin', 'Give each office account its job', 'Bigyan ng trabaho ang bawat account', 'users'),
+        tool(sup, '/admin/settings', 'Barangay details', 'Detalye ng barangay', 'Name, address and officials', 'Pangalan, tirahan at opisyal', 'settings'),
+        tool(sup, '/admin/features', 'Turn parts on or off', 'Buksan o isara ang bahagi', 'Choose which parts of the website are used', 'Piliin kung aling bahagi ng website ang gagamitin', 'grid'),
+        tool(sup, '/admin/audit', 'Activity history', 'Kasaysayan ng aktibidad', 'Who did what, and when', 'Sino ang gumawa ng ano, at kailan', 'file'),
+        tool(hasRole('barangay_admin', 'super_admin'), '/admin/exports', 'Backups', 'Backup', 'Download a copy of the records', 'I-download ang kopya ng talaan', 'inbox'),
+        tool(true, '/admin/duties', 'Who can do what', 'Sino ang gagawa ng ano', 'What each office account is allowed to do', 'Ano ang puwedeng gawin ng bawat account', 'shield'),
       ],
     },
   ];

@@ -42,7 +42,7 @@ export function SignaturePad({ onChange, disabled }: { onChange: (png: Blob | nu
 
   return (
     <div>
-      <div className="relative overflow-hidden rounded-xl border border-dashed border-[#b9c5cd] bg-white">
+      <div className="relative overflow-hidden rounded-xl border border-dashed border-[#b8cec4] bg-white">
         <canvas
           ref={canvas}
           aria-label={t('Signature pad: sign here', 'Lagdaan dito')}
@@ -68,7 +68,7 @@ export function SignaturePad({ onChange, disabled }: { onChange: (png: Blob | nu
           onPointerLeave={finish}
         />
         {empty && <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted">{t('Sign here with your finger', 'Pumirma dito gamit ang daliri')}</p>}
-        <div className="pointer-events-none absolute inset-x-8 bottom-[22%] border-b border-[#d5dde2]" />
+        <div className="pointer-events-none absolute inset-x-8 bottom-[22%] border-b border-[#d5e2dc]" />
       </div>
       <button type="button" className="btn-secondary mt-2 min-h-9 px-3 text-xs" onClick={clear} disabled={disabled || empty}>
         {t('Clear signature', 'Burahin ang pirma')}

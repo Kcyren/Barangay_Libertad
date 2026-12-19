@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { canManageOffice, hasRole, optionalAuth, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { canManageOffice, hasRole, optionalAuth, requireAuth, requireProfile, requireRole, EMERGENCY } from '../middleware/auth.js';
 import { badRequest, check, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { attachmentUpload, cleanFileName, sniffAttachment } from '../lib/uploads.js';
 import { parse } from '../lib/validate.js';
@@ -182,7 +182,7 @@ async function getPost(id: string): Promise<PostRow | null> {
 async function assertCanManagePost(req: Request, post: PostRow) {
   const feed = (await loadFeeds()).find((f) => f.id === post.feed_id);
   // Emergency alerts are sent from the Alerts page by any barangay admin.
-  if (feed && post.is_emergency && hasRole(req, 'barangay_admin')) return feed;
+  if (feed && post.is_emergency && hasRole(req, ...EMERGENCY)) return feed;
   if (!feed || !canManageOffice(req, feed.office_id)) throw forbidden('Only this feed\'s admin can do this.');
   return feed;
 }

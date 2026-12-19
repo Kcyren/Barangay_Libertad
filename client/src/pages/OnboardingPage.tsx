@@ -7,6 +7,7 @@ import { fitPhoto } from '../lib/image';
 import { supabase } from '../lib/supabase';
 import { Alert, PageHeader, Spinner } from '../components/ui';
 import { SeniorBadge } from '../components/AgeTitle';
+import { useLang } from '../lib/i18n';
 
 const ID_TYPES = [
   'PhilSys National ID (ePhilID)',
@@ -36,10 +37,13 @@ const ID_TYPES = [
 
 export function OnboardingPage() {
   const { me, bootstrap, refresh } = useAuth();
+  const { t } = useLang();
   const navigate = useNavigate();
   const existing = me?.profile;
   // Sent back to fix only some parts: show just those; everything else is kept.
-  const fix = existing?.status === 'rejected' ? ((existing as { fix_fields?: string[] | null }).fix_fields ?? []) : [];
+  const rawFix = existing?.status === 'rejected' ? ((existing as { fix_fields?: string[] | null }).fix_fields ?? []) : [];
+  const declined = rawFix.includes('declined');
+  const fix = rawFix.filter((k) => k !== 'declined');
   const only = fix.length > 0;
   const show = (k: string) => !only || fix.includes(k);
 
@@ -143,9 +147,10 @@ export function OnboardingPage() {
 
       {existing?.status === 'rejected' && (
         <div className="mb-5">
-          <Alert tone="danger" title="Your last submission was not approved">
+          <Alert tone="danger" title={t('Your last submission was not approved', 'Hindi naaprubahan ang huli mong ipinadala')}>
             {existing.status_reason ?? 'Please check your details and upload a clearer ID photo.'}
-            {only && <p className="mt-2 font-semibold">Fix only what is shown below. Everything else you sent stays.</p>}
+            {declined && <p className="mt-2 font-semibold">{t('Please visit the barangay hall with a valid ID so we can check your details in person.', 'Pumunta po sa barangay hall na may dalang valid ID para personal naming masuri ang iyong detalye.')}</p>}
+            {only && <p className="mt-2 font-semibold">{t('Fix only what is shown below. Everything else you sent stays.', 'Ayusin lang ang nasa ibaba. Mananatili ang iba mong ipinadala.')}</p>}
           </Alert>
         </div>
       )}

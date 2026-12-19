@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
+import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
@@ -72,7 +73,7 @@ type ManageDetail = {
   request: RequestItem;
   events: TimelineItem[];
   what_to_bring: string[];
-  type: { name: string; form_fields: FormFieldDef[]; purposes: string[] };
+  type: { name: string; form_fields: FormFieldDef[]; purposes: string[]; needs_pb_approval?: boolean };
   resident: { full_name: string; birthdate: string; sex: string | null; address: string; phone: string | null; status: string; purok: string | null; age: number };
   exemption_proof_url: string | null;
   blotter_matches: { report_id: string; report_number: string; respondent: string; status: string }[];
@@ -82,6 +83,7 @@ type ManageDetail = {
 
 export function RequestManagePage() {
   const { id } = useParams();
+  const { hasRole } = useAuth();
   const [data, setData] = useState<ManageDetail | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -95,6 +97,8 @@ export function RequestManagePage() {
   }, [id]);
   useEffect(load, [load]);
 
+  const pbOnly = !!data?.type.needs_pb_approval;
+  const isPB = hasRole('barangay_admin');
   async function act(action: string) {
     setBusy(true);
     setError('');
@@ -142,6 +146,15 @@ export function RequestManagePage() {
       <PageHeader title={`${r.type?.name}: ${data.resident.full_name}`} subtitle={`${r.request_number} · sent ${formatDateTime(r.created_at)}${r.assisted ? ' · assisted desk' : ''}`} actions={<ServiceStatus status={r.status} />} />
       {error && <Alert tone="danger">{error}</Alert>}
       {data.resident.status !== 'verified' && <Alert tone="warn">This account is {data.resident.status}.</Alert>}
+      {pbOnly && ['submitted', 'under_review'].includes(s) && (
+        <Alert tone="info" title="Needs the Punong Barangay's approval">
+          {isPB
+            ? 'You give the final yes or no on this paper.'
+            : s === 'under_review'
+              ? 'Checked and waiting for the Punong Barangay. You can still return it for fixing or message the resident.'
+              : 'Check the details, then tap "Checked: send to the Punong Barangay". Only the Punong Barangay can approve or deny it.'}
+        </Alert>
+      )}
       {data.blotter_matches.length > 0 && (
         <Alert tone="warn" title="Open blotter cases name a similar respondent">
           <p>Check before approving. The decision is yours.</p>
@@ -205,10 +218,10 @@ export function RequestManagePage() {
             <textarea id="a-msg" rows={2} maxLength={1000} className="field-input" value={message} onChange={(e) => setMessage(e.target.value)} />
           </Field>
           <div className="flex flex-wrap gap-2">
-            {s === 'submitted' && <button className="btn-secondary" disabled={busy} onClick={() => act('review')}>Mark under review</button>}
-            {s !== 'approved' && <button className="btn-primary" disabled={busy} onClick={() => act('approve')}>Approve</button>}
+            {s === 'submitted' && <button className={pbOnly && !isPB ? 'btn-primary' : 'btn-secondary'} disabled={busy} onClick={() => act('review')}>{pbOnly && !isPB ? 'Checked: send to the Punong Barangay' : 'Mark under review'}</button>}
+            {s !== 'approved' && (!pbOnly || isPB) && <button className="btn-primary" disabled={busy} onClick={() => act('approve')}>Approve</button>}
             {s !== 'approved' && <button className="btn-secondary" disabled={busy} onClick={() => act('return')}>Return for fixing</button>}
-            {s !== 'approved' && <button className="btn-secondary text-danger" disabled={busy} onClick={() => act('deny')}>Deny</button>}
+            {s !== 'approved' && (!pbOnly || isPB) && <button className="btn-secondary text-danger" disabled={busy} onClick={() => act('deny')}>Deny</button>}
             {s === 'approved' && <button className="btn-primary" disabled={busy} onClick={() => act('ready')}>{r.type?.requires_pickup ? 'Ready for pickup' : 'Mark done'}</button>}
             <button className="btn-secondary" disabled={busy || !message} onClick={() => act('note')}>Save as internal note</button>
           </div>
@@ -337,6 +350,7 @@ type TypeRow = {
   template_title: string | null;
   template_body: string | null;
   checks_blotter: boolean;
+  needs_pb_approval?: boolean;
   privacy_level: string;
   current_fee: number;
   fee_history: { amount: number; effective_from: string }[];
@@ -383,6 +397,7 @@ function TypeEditor({ type, exemptions, onSaved }: { type: TypeRow; exemptions: 
     template_title: type.template_title ?? '',
     template_body: type.template_body ?? '',
     checks_blotter: type.checks_blotter,
+    needs_pb_approval: !!type.needs_pb_approval,
   });
   const [fee, setFee] = useState(String(type.current_fee));
   const [feeDate, setFeeDate] = useState(new Date().toISOString().slice(0, 10));
@@ -408,6 +423,7 @@ function TypeEditor({ type, exemptions, onSaved }: { type: TypeRow; exemptions: 
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Offered to residents</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.requires_pickup} onChange={(e) => setForm({ ...form, requires_pickup: e.target.checked })} /> Picked up at the hall</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.checks_blotter} onChange={(e) => setForm({ ...form, checks_blotter: e.target.checked })} /> Warn about open blotters</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={form.needs_pb_approval} onChange={(e) => setForm({ ...form, needs_pb_approval: e.target.checked })} /> Only the Punong Barangay can approve</label>
         <Field id={`vd-${type.id}`} label="Valid for (days, empty = no expiry)">
           <input id={`vd-${type.id}`} type="number" min={1} className="field-input" value={form.validity_days} onChange={(e) => setForm({ ...form, validity_days: e.target.value })} />
         </Field>

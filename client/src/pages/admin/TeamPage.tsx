@@ -8,11 +8,13 @@ type Member = { id: string; full_name: string; email: string; status: string; ro
 
 /** What each role opens, in plain words. */
 const ROLE_INFO: { name: string; label: string; pages: string }[] = [
-  { name: 'super_admin', label: 'Super Admin', pages: 'Full access to every page, settings, the audit log, and manages the team.' },
-  { name: 'barangay_admin', label: 'Barangay Admin (Secretary, Punong Barangay)', pages: 'Verifications, document requests, Resident IDs, reports, blotter and Katarungan pang Barangay cases, payments and funds, Barangay posts.' },
-  { name: 'sk_admin', label: 'SK Admin', pages: 'SK posts and chats, youth programs, SK requests (sports equipment, scholarships, youth support).' },
-  { name: 'health_admin', label: 'Health Center Admin', pages: 'Health Center posts, health requests (check-ups, immunization, BHW visits) and health reports.' },
-  { name: 'tanod_admin', label: 'Tanod Admin (Chief Tanod)', pages: 'Tanod posts, peace and order reports, escort, event security and patrol requests.' },
+  { name: 'super_admin', label: 'System Administrator', pages: 'Accounts, roles, barangay settings, website parts, activity history and backups. No residents\' private data, health records or VAWC cases.' },
+  { name: 'barangay_admin', label: 'Punong Barangay', pages: 'Sees every office tool, gives the final yes or no on clearances and certificates, sends alerts and posts. Money is view only.' },
+  { name: 'secretary', label: 'Barangay Secretary', pages: 'New sign-ups, Resident IDs, population, families, document requests (prepares; the Punong Barangay approves the important ones).' },
+  { name: 'treasurer', label: 'Barangay Treasurer', pages: 'Payments, money in and out, fees and the money summary.' },
+  { name: 'sk_admin', label: 'SK', pages: 'SK posts and chats, youth programs, SK requests, job posts.' },
+  { name: 'health_admin', label: 'Health Center', pages: 'Medicines, health requests and reports, pets and rabies shots.' },
+  { name: 'tanod_admin', label: 'Chief Tanod', pages: 'Peace and order reports, emergency alerts, escort and patrol requests.' },
   { name: 'vawc_desk', label: 'VAWC desk', pages: 'Confidential VAWC and child protection requests only. Every view is logged.' },
 ];
 const info = (name: string) => ROLE_INFO.find((r) => r.name === name);
@@ -27,7 +29,7 @@ function RoleChips({ value, onChange, disabled, lock }: { value: string[]; onCha
           <label
             key={r.name}
             title={r.pages}
-            className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition ${on ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-surface text-[#3c5463] hover:bg-canvas'} ${disabled || locked ? 'cursor-not-allowed opacity-60' : ''}`}
+            className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition ${on ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-surface text-[#3b6451] hover:bg-canvas'} ${disabled || locked ? 'cursor-not-allowed opacity-60' : ''}`}
           >
             <input type="checkbox" className="h-4 w-4" checked={on} disabled={disabled || locked} onChange={(e) => onChange(e.target.checked ? [...value, r.name] : value.filter((x) => x !== r.name))} />
             {r.label}
@@ -149,7 +151,7 @@ function MemberCard({ m, isSelf, onChange, onError }: { m: Member; isSelf: boole
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-lg font-bold">{m.full_name}</p>
             {isMain ? (
-              <span className="rounded-full bg-[#f3ecdf] px-2.5 py-0.5 text-xs font-bold text-[#896a32]">👑 Super Admin</span>
+              <span className="rounded-full bg-[#f3ecdf] px-2.5 py-0.5 text-xs font-bold text-[#896a32]">👑 System Administrator</span>
             ) : (
               <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs font-bold text-muted">Member</span>
             )}
@@ -163,8 +165,8 @@ function MemberCard({ m, isSelf, onChange, onError }: { m: Member; isSelf: boole
         </div>
         <div className="flex flex-wrap gap-2">
           {!isMain && (
-            <button className="btn-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => { if (confirm(`Make ${m.full_name} a Super Admin? They will have full access.`)) void save([...new Set([...names, 'super_admin'])], `${m.full_name} is now a Super Admin.`); }}>
-              Make Super Admin
+            <button className="btn-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => { if (confirm(`Make ${m.full_name} a System Administrator? They will manage accounts and settings.`)) void save([...new Set([...names, 'super_admin'])], `${m.full_name} is now a System Administrator.`); }}>
+              Make System Administrator
             </button>
           )}
           {!isSelf && (

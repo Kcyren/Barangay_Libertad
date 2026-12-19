@@ -106,7 +106,7 @@ function SectionTitle({ title, sub, link, to }: { title: string; sub?: string; l
         <h2 className="text-base font-bold tracking-tight">{title}</h2>
         {sub && <p className="mt-1 text-[0.72rem] text-muted">{sub}</p>}
       </div>
-      {link && to && <Link to={to} className="text-[0.72rem] font-bold text-[#355f70]">{link} →</Link>}
+      {link && to && <Link to={to} className="text-[0.72rem] font-bold text-[#347155]">{link} →</Link>}
     </div>
   );
 }
@@ -123,12 +123,12 @@ function UpcomingEvents() {
       {items === null && <p className="text-[0.75rem] text-muted">…</p>}
       {items?.length === 0 && <p className="text-[0.75rem] text-muted">{t('No upcoming events yet.', 'Wala pang paparating na aktibidad.')}</p>}
       {items?.map((e) => (
-        <div key={e.id} className="flex items-baseline gap-3 border-b border-[#e6ebee] py-2.5 text-[0.75rem] text-[#596e7b] last:border-0">
-          <span className="whitespace-nowrap text-[0.68rem] font-semibold uppercase text-[#7c8f99]">
+        <div key={e.id} className="flex items-baseline gap-3 border-b border-[#e6eeea] py-2.5 text-[0.75rem] text-[#587c6b] last:border-0">
+          <span className="whitespace-nowrap text-[0.68rem] font-semibold uppercase text-[#7b9a8c]">
             {new Date(e.starts_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}
           </span>
           <div>
-            <strong className="block text-[0.8rem] text-[#152a3c]">{e.title}</strong>
+            <strong className="block text-[0.8rem] text-[#143d2a]">{e.title}</strong>
             {e.venue ?? e.category}
           </div>
         </div>
@@ -162,7 +162,7 @@ export function HomePage() {
         actions={<Link to="/services" className="btn-secondary">{t('Explore services', 'Tingnan ang mga serbisyo')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>}
       />
 
-      <section className="relative mb-6 flex min-h-[205px] items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-[#16374c] via-[#163a50] to-[#10263c] px-6 py-8 text-white shadow-[inset_4px_0_#c4a776,0_18px_40px_-20px_rgba(16,38,60,0.55)] sm:px-9">
+      <section className="relative mb-6 flex min-h-[205px] items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-[#154d33] via-[#155135] to-[#0f3d28] px-6 py-8 text-white shadow-[inset_4px_0_#c4a776,0_18px_40px_-20px_rgba(16,52,36,0.55)] sm:px-9">
         <div aria-hidden className="absolute -top-20 right-[85px] h-80 w-80 rounded-full border border-[rgba(214,190,142,0.10)]" />
         <div aria-hidden className="absolute -top-10 right-[125px] h-60 w-60 rounded-full border border-[rgba(214,190,142,0.10)]" />
         <div className="relative z-10 max-w-[550px]">
@@ -170,17 +170,17 @@ export function HomePage() {
           <h2 className="mb-2.5 text-2xl font-bold leading-tight tracking-tight">
             {t('A connected and', 'Isang konektado at')}<br />{t('informed community.', 'may-alam na komunidad.')}
           </h2>
-          <p className="max-w-[490px] text-[0.85rem] leading-relaxed text-[#c8d5dd]">
+          <p className="max-w-[490px] text-[0.85rem] leading-relaxed text-[#c7ded3]">
             {t('Find announcements, connect with your community, and access barangay services — all in one place.', 'Mga anunsyo, ugnayan sa komunidad, at serbisyo ng barangay — nasa iisang lugar.')}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/officials" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#e9dcc0] transition hover:-translate-y-px hover:bg-[#f1e6cf] px-4 text-sm font-bold text-[#203a47]">
+            <Link to="/officials" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#e9dcc0] transition hover:-translate-y-px hover:bg-[#f1e6cf] px-4 text-sm font-bold text-[#1f4835]">
               {t('Get to know your officials', 'Kilalanin ang mga opisyal')} <Icon name="arrow" className="h-[15px] w-[15px]" />
             </Link>
             {!session && <Link to="/signup" className="inline-flex min-h-11 items-center rounded-xl border border-white/40 transition hover:bg-white/10 px-4 text-sm font-bold">{t('Create an account', 'Gumawa ng account')}</Link>}
           </div>
         </div>
-        <div className="relative z-10 hidden items-center text-[#c8d5dd] md:flex">
+        <div className="relative z-10 hidden items-center text-[#c7ded3] md:flex">
           <Icon name="home" className="h-28 w-28 opacity-65 [stroke-width:0.65]" />
           <span className="ml-4 border-l border-[#b99a64] px-3 py-2 text-[0.6rem] font-extrabold leading-snug tracking-[0.1em] text-[#d5c2a1]">PUBLIC<br />SERVICE<br />COMMUNITY<br />FIRST</span>
         </div>
@@ -222,7 +222,7 @@ export function HomePage() {
               { icon: 'chat', tone: '', h: t('Stay in the conversation', 'Makibahagi sa usapan'), p: t('Connect with verified members in community chats.', 'Makipag-ugnayan sa mga beripikadong miyembro sa chats.') },
               { icon: 'gift', tone: 'ico-gold', h: t('Explore community programs', 'Tingnan ang mga programa'), p: t('See activities and distribution updates.', 'Mga aktibidad at balita sa distribusyon.') },
             ].map((r) => (
-              <div key={r.h} className="flex items-start gap-3 border-b border-[#e6ebee] py-3 last:border-0">
+              <div key={r.h} className="flex items-start gap-3 border-b border-[#e6eeea] py-3 last:border-0">
                 <span className={`ico ${r.tone}`}><Icon name={r.icon} /></span>
                 <div>
                   <strong className="block text-[0.8rem]">{r.h}</strong>
@@ -230,7 +230,7 @@ export function HomePage() {
                 </div>
               </div>
             ))}
-            <Link to="/community" className="mt-1 inline-flex items-center gap-2 text-[0.8rem] font-bold text-[#264f66]">{t('Explore community', 'Tingnan ang komunidad')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+            <Link to="/community" className="mt-1 inline-flex items-center gap-2 text-[0.8rem] font-bold text-[#246848]">{t('Explore community', 'Tingnan ang komunidad')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
           </section>
 
           <UpcomingEvents />
@@ -242,7 +242,7 @@ export function HomePage() {
               [t('Online requests', 'Online na hiling'), t('Apply online, pick up at the barangay hall.', 'Mag-apply online, kunin sa barangay hall.')],
               [t('Community support', 'Suporta sa komunidad'), t('Reach the right office through the directory.', 'Hanapin ang tamang opisina sa directory.')],
             ].map(([h, p]) => (
-              <div key={h} className="flex items-start gap-3 border-b border-[#e6ebee] py-3 last:border-0">
+              <div key={h} className="flex items-start gap-3 border-b border-[#e6eeea] py-3 last:border-0">
                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#b99a64]" />
                 <div>
                   <strong className="block text-[0.8rem]">{h}</strong>
@@ -255,7 +255,7 @@ export function HomePage() {
           <section className="card">
             <SectionTitle title={t('Public transparency', 'Pampublikong transparency')} sub={t('See how community funds are used', 'Tingnan kung paano ginagamit ang pondo')} />
             <p className="text-[0.75rem] leading-relaxed text-muted">{t('Money in and out, fees, receipts and projects. Anyone can view and download.', 'Pumasok at lumabas na pera, bayarin, resibo at proyekto. Puwedeng tingnan at i-download ng kahit sino.')}</p>
-            <Link to="/transparency" className="mt-2 inline-flex items-center gap-2 text-[0.8rem] font-bold text-[#264f66]">{t('View transparency board', 'Tingnan ang transparency board')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+            <Link to="/transparency" className="mt-2 inline-flex items-center gap-2 text-[0.8rem] font-bold text-[#246848]">{t('View transparency board', 'Tingnan ang transparency board')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
           </section>
 
           <div className="rounded-[11px] border border-[#f6e9ce] bg-[#fff9ec] p-4 text-[0.75rem] leading-relaxed text-[#7a5f2f]">
@@ -281,7 +281,7 @@ function ResidentIdPromo() {
   };
   return (
     <Link to="/services/resident-id" className="card group flex items-center gap-4 overflow-hidden border-l-4 border-l-[#b99a64] p-4 sm:gap-6 sm:p-5">
-      <div aria-hidden className="w-[74px] shrink-0 -rotate-6 overflow-hidden rounded-[8px] shadow-[0_10px_22px_-10px_rgba(16,38,60,0.55)] ring-1 ring-black/10 transition group-hover:rotate-0 sm:w-[92px]">
+      <div aria-hidden className="w-[74px] shrink-0 -rotate-6 overflow-hidden rounded-[8px] shadow-[0_10px_22px_-10px_rgba(16,52,36,0.55)] ring-1 ring-black/10 transition group-hover:rotate-0 sm:w-[92px]">
         <ResidentIdCard side="front" data={SAMPLE_CARD} settings={settings} images={{ photo: samplePhotoDataUrl() }} className="block h-auto w-full" title="" />
       </div>
       <div className="min-w-0 flex-1">

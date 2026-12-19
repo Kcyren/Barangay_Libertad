@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, BUCKET_ID_DOCS } from '../supabase.js';
-import { ADMIN_ROLES, hasRole, holdsRole, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { ADMIN_ROLES, RECORDS, hasRole, holdsRole, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
 import { ageOn, todayIso } from '../lib/age.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
@@ -13,7 +13,9 @@ export const adminRouter = Router();
 adminRouter.use('/admin', requireAuth, requireProfile);
 
 const anyAdmin = requireRole(...ADMIN_ROLES);
-const verifier = requireRole('barangay_admin');
+const verifier = requireRole(...RECORDS);
+/** Accounts: suspend or reinstate. The System Administrator helps with logins. */
+const accounts = requireRole(...RECORDS, 'super_admin');
 const superAdmin = requireRole('super_admin');
 
 const idParam = z.object({ id: z.uuid() });
@@ -40,14 +42,14 @@ adminRouter.get('/admin/dashboard', requireRole(...ADMIN_ROLES, 'vawc_desk'), as
   const offices = req.auth!.managedOfficeIds;
   if (offices.length) {
     const types = check(await db.from('request_types').select('id, handled_by_office_id, privacy_level')) as { id: string; handled_by_office_id: string; privacy_level: string }[];
-    const mine = types.filter((t) => (t.privacy_level === 'private' ? hasRole(req, 'barangay_admin') : offices.includes(t.handled_by_office_id))).map((t) => t.id);
+    const mine = types.filter((t) => (t.privacy_level === 'private' ? hasRole(req, ...RECORDS) : offices.includes(t.handled_by_office_id))).map((t) => t.id);
     if (mine.length) result.pending_requests = await count(db.from('document_requests').select('id', head).in('request_type_id', mine).in('status', ['submitted', 'under_review']));
     let rr = db.from('resident_reports').select('id', head).in('assigned_office_id', offices).in('status', ['submitted', 'received', 'assigned', 'in_progress']);
-    if (!hasRole(req, 'barangay_admin')) rr = rr.not('category', 'in', '(blotter,mediation)');
+    if (!hasRole(req, ...RECORDS)) rr = rr.not('category', 'in', '(blotter,mediation)');
     result.open_resident_reports = await count(rr);
     result.open_messages = await count(db.from('contact_threads').select('id', head).in('office_id', offices).eq('status', 'open'));
   }
-  if (hasRole(req, 'barangay_admin')) {
+  if (hasRole(req, ...RECORDS)) {
     const { count: reverify } = await db.from('profiles').select('id', head).not('reverify_submitted_at', 'is', null);
     result.reverify_submitted = reverify ?? 0;
     const { count: jobs } = await db.from('job_posts').select('id', head).eq('status', 'pending');
@@ -57,7 +59,7 @@ adminRouter.get('/admin/dashboard', requireRole(...ADMIN_ROLES, 'vawc_desk'), as
     result.open_protection = await count(db.from('protection_requests').select('id', head).in('status', ['received', 'in_progress']));
   }
 
-  if (hasRole(req, 'barangay_admin')) {
+  if (hasRole(req, ...RECORDS)) {
     const [pending, verified, newSignups, rejected, suspended] = await Promise.all([
       count(db.from('verification_requests').select('id', head).eq('status', 'pending')),
       // From the residents list, so office logins (not residents) are not counted.
@@ -183,13 +185,14 @@ adminRouter.post('/admin/verifications/:id/approve', verifier, async (req, res) 
 
 adminRouter.post('/admin/verifications/:id/reject', verifier, async (req, res) => {
   const { id } = parse(idParam, req.params);
-  const { reason, fields } = parse(
-    z.object({ reason: z.string().trim().min(5, 'Give a clear reason').max(500), fields: z.array(z.enum(FIX_FIELDS)).max(10).optional() }),
+  const { reason, fields, decline } = parse(
+    z.object({ reason: z.string().trim().min(5, 'Give a clear reason').max(500), fields: z.array(z.enum(FIX_FIELDS)).max(10).optional(), decline: z.boolean().optional() }),
     req.body,
   );
-  const fix = [...new Set(fields ?? [])];
+  // Declined: not sent back to fix (for example not a resident). They are told to visit the hall.
+  const fix: string[] = decline ? ['declined'] : [...new Set(fields ?? [])];
   // The ID photo stays for the next review unless the resident must send a new one.
-  const keepPhoto = fix.length > 0 && !fix.includes('id_photo');
+  const keepPhoto = !decline && fix.length > 0 && !fix.includes('id_photo');
   const before = check(
     await db.from('verification_requests').select('id_photo_path').eq('id', id).maybeSingle(),
   ) as { id_photo_path: string | null } | null;
@@ -203,14 +206,16 @@ adminRouter.post('/admin/verifications/:id/reject', verifier, async (req, res) =
   await notify(
     request.user_id,
     'verification',
-    'Your details need fixing',
-    fix.length ? `${reason} Fix only: ${fix.map((k) => FIX_LABELS[k]).join(', ')}. Everything else stays.` : `${reason} You can update your details and send them again.`,
+    decline ? 'Your sign-up was not approved' : 'Your details need fixing',
+    decline ? `${reason} If you think this is a mistake, please visit the barangay hall.` : fix.length ? `${reason} Fix only: ${fix.map((k) => FIX_LABELS[k as keyof typeof FIX_LABELS] ?? k).join(', ')}. Everything else stays.` : `${reason} You can update your details and send them again.`,
     request.id,
   );
   void emailUsers(
     [request.user_id],
-    'Your barangay account needs fixing',
-    `Your details were not approved yet: ${reason}\n\nLog in to update your details and send them again.`,
+    decline ? 'Your barangay sign-up was not approved' : 'Your barangay account needs fixing',
+    decline
+      ? `Your sign-up was not approved: ${reason}\n\nIf you think this is a mistake, please visit the barangay hall.`
+      : `Your details were not approved yet: ${reason}\n\nLog in to update your details and send them again.`,
   );
   await audit(req, 'verification.rejected', { type: 'profile', id: request.user_id }, { request_id: request.id, reason });
   res.json({ ok: true });
@@ -219,7 +224,7 @@ adminRouter.post('/admin/verifications/:id/reject', verifier, async (req, res) =
 // ---------------------------------------------------------------------
 // Accounts (Barangay Admin views and suspends; Super Admin manages roles)
 // ---------------------------------------------------------------------
-adminRouter.get('/admin/users', verifier, async (req, res) => {
+adminRouter.get('/admin/users', accounts, async (req, res) => {
   const { q, status } = parse(
     z.object({
       q: z.string().trim().max(80).optional(),
@@ -242,7 +247,7 @@ adminRouter.get('/admin/users', verifier, async (req, res) => {
   res.json(rows.map(({ puroks, ...r }) => ({ ...r, purok: puroks?.name ?? null })));
 });
 
-adminRouter.get('/admin/users/:id', verifier, async (req, res) => {
+adminRouter.get('/admin/users/:id', accounts, async (req, res) => {
   const { id } = parse(idParam, req.params);
   const [profile, roles, memberships, programs] = await Promise.all([
     db.from('profiles').select('*, puroks(name)').eq('id', id).maybeSingle(),
@@ -269,7 +274,7 @@ adminRouter.get('/admin/users/:id', verifier, async (req, res) => {
 });
 
 const roleSchema = z.object({
-  role: z.enum(['super_admin', 'barangay_admin', 'sk_admin', 'health_admin', 'tanod_admin', 'vawc_desk']),
+  role: z.enum(['super_admin', 'barangay_admin', 'secretary', 'treasurer', 'sk_admin', 'health_admin', 'tanod_admin', 'vawc_desk']),
   expires_at: isoDate.optional(),
 });
 
@@ -426,7 +431,7 @@ adminRouter.post('/admin/memberships/:id/end', superAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-adminRouter.post('/admin/users/:id/suspend', verifier, async (req, res) => {
+adminRouter.post('/admin/users/:id/suspend', accounts, async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { reason } = parse(z.object({ reason: z.string().trim().min(5).max(500) }), req.body);
   if (id === req.auth!.userId) throw forbidden('You cannot suspend your own account.');
@@ -448,7 +453,7 @@ adminRouter.post('/admin/users/:id/suspend', verifier, async (req, res) => {
   res.json({ ok: true });
 });
 
-adminRouter.post('/admin/users/:id/reinstate', verifier, async (req, res) => {
+adminRouter.post('/admin/users/:id/reinstate', accounts, async (req, res) => {
   const { id } = parse(idParam, req.params);
   const row = check(
     await db

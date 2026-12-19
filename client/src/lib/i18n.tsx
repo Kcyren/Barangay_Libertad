@@ -50,7 +50,7 @@ export function useLang() {
 export function LanguageToggle({ className = '' }: { className?: string }) {
   const { lang, setLang } = useLang();
   return (
-    <div role="group" aria-label="Language / Wika" className={`inline-flex h-10 overflow-hidden rounded-full border border-[#dfe6ea] bg-surface p-0.5 text-xs font-bold shadow-sm ${className}`}>
+    <div role="group" aria-label="Language / Wika" className={`inline-flex h-10 overflow-hidden rounded-full border border-[#dfeae5] bg-surface p-0.5 text-xs font-bold shadow-sm ${className}`}>
       {(['en', 'fil'] as const).map((l) => (
         <button
           key={l}

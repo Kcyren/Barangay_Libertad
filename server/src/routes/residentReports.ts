@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { canManageOffice, hasRole, requireAuth, requireProfile } from '../middleware/auth.js';
+import { canManageOffice, hasRole, requireAuth, requireProfile, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { audit, notify } from '../lib/audit.js';
@@ -68,7 +68,7 @@ type Report = {
 /** Blotters: only the Barangay Admins (Secretary, Punong Barangay) and the assigned official. Never public. */
 function canHandle(req: Request, r: Report): boolean {
   if (r.assigned_to === req.auth!.userId) return true;
-  if (isPrivate(r.category)) return hasRole(req, 'barangay_admin');
+  if (isPrivate(r.category)) return hasRole(req, ...RECORDS);
   return canManageOffice(req, r.assigned_office_id);
 }
 
@@ -420,7 +420,7 @@ async function loadKp(reportId: string, staff: boolean) {
 
 const kpStaff = [requireAuth, requireProfile];
 async function kpFor(req: Request, caseId: string) {
-  if (!hasRole(req, 'barangay_admin')) throw forbidden('Only the Barangay office handles Katarungan pang Barangay cases.');
+  if (!hasRole(req, ...RECORDS)) throw forbidden('Only the Barangay office handles Katarungan pang Barangay cases.');
   const c = check(await db.from('kp_cases').select('*').eq('id', caseId).maybeSingle()) as KpCase | null;
   if (!c) throw notFound('Case not found.');
   const r = check(await db.from('resident_reports').select('id, user_id, status, report_number').eq('id', c.report_id).single()) as { id: string; user_id: string | null; status: string; report_number: string };

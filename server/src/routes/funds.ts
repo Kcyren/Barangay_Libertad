@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireProfile, requireRole, MONEY_VIEW } from '../middleware/auth.js';
 import { badRequest, check, conflict, notFound } from '../lib/errors.js';
 import { todayIso } from '../lib/age.js';
 import { isoDate, parse } from '../lib/validate.js';
@@ -24,7 +24,9 @@ import { requireFeature } from '../lib/features.js';
 export const fundsRouter = Router();
 const PUBLIC = 'public-docs';
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
-const admin = [requireAuth, requireProfile, requireRole('barangay_admin')];
+/** Only the Treasurer records or changes money. The Punong Barangay can look but not edit. */
+const admin = [requireAuth, requireProfile, requireRole('treasurer')];
+const viewer = [requireAuth, requireProfile, requireRole(...MONEY_VIEW)];
 const idParam = z.object({ id: z.uuid() });
 const blank = (v: unknown) => (v === '' || v === null ? undefined : v);
 
@@ -231,7 +233,7 @@ const itemSchema = z.object({
   sort_order: z.number().int().min(0).max(1000).default(0),
 });
 
-fundsRouter.get('/manage/payment-items', ...admin, async (_req, res) => {
+fundsRouter.get('/manage/payment-items', ...viewer, async (_req, res) => {
   res.json(check(await db.from('payment_items').select('*').order('sort_order').order('name')));
 });
 

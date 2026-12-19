@@ -92,7 +92,7 @@ export function FeedView({ hideTitle = false }: { hideTitle?: boolean } = {}) {
           <button
             key={c}
             aria-pressed={category === c}
-            className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${category === c ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3c5463] hover:border-[#c3cfd6] hover:bg-brand-soft'}`}
+            className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${category === c ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3b6451] hover:border-[#c3d6cd] hover:bg-brand-soft'}`}
             onClick={() => setFilter('category', category === c ? null : c)}
           >
             {CATEGORY_LABELS[c]}

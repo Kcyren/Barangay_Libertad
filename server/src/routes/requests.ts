@@ -3,7 +3,7 @@ import multer from 'multer';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { canManageOffice, hasRole, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { canManageOffice, hasRole, requireAuth, requireProfile, requireRole, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { ageOn, todayIso } from '../lib/age.js';
 import { isoDate, parse } from '../lib/validate.js';
@@ -38,6 +38,8 @@ type RequestType = {
   number_prefix: string;
   template_title: string | null;
   template_body: string | null;
+  /** Only the Punong Barangay approves or denies (migration 1900). */
+  needs_pb_approval?: boolean;
   checks_blotter: boolean;
   is_active: boolean;
   sort_order: number;
@@ -114,7 +116,7 @@ function displayStatus(r: Pick<DocRequest, 'status' | 'valid_until' | 'is_void'>
 
 /** Barangay Admins handle private types; otherwise admins of the handling office. */
 function canHandle(req: Request, type: RequestType): boolean {
-  if (type.privacy_level === 'private') return hasRole(req, 'barangay_admin');
+  if (type.privacy_level === 'private') return hasRole(req, ...RECORDS);
   return canManageOffice(req, type.handled_by_office_id);
 }
 
@@ -439,7 +441,7 @@ requestsRouter.get('/requests/:id', async (req, res) => {
       prints,
     };
   }
-  res.json({ request: presented, events, what_to_bring: pickup.map((p) => p.item_text), type: { name: type.name, form_fields: type.form_fields, purposes: type.purposes }, ...staffExtra });
+  res.json({ request: presented, events, what_to_bring: pickup.map((p) => p.item_text), type: { name: type.name, form_fields: type.form_fields, purposes: type.purposes, needs_pb_approval: !!type.needs_pb_approval }, ...staffExtra });
 });
 
 requestsRouter.post('/requests/:id/cancel', async (req, res) => {
@@ -572,6 +574,9 @@ requestsRouter.post('/manage/requests/:id/action', async (req, res) => {
   };
   if (!allowed[action]!.includes(r.status)) throw conflict(`This request is ${r.status.replace('_', ' ')}; it cannot be moved that way.`);
   if ((action === 'return' || action === 'deny') && !message) throw badRequest('Give the resident a reason.');
+  if ((action === 'approve' || action === 'deny') && type.needs_pb_approval && !hasRole(req, 'barangay_admin')) {
+    throw forbidden('Only the Punong Barangay can approve or deny this. Check it, then tap "Mark as reviewed" and the Punong Barangay will decide.');
+  }
 
   const next = { review: 'under_review', approve: 'approved', return: 'returned', deny: 'denied', ready: type.requires_pickup ? 'ready' : 'released' }[action];
   const update: Record<string, unknown> = { status: next, reviewed_by: me, reviewed_at: new Date().toISOString() };
@@ -811,9 +816,12 @@ requestsRouter.post('/manage/requests/:id/void', async (req, res) => {
 // ---------------------------------------------------------------------
 // Request type settings (Barangay Admin): fees, exemptions, what to bring
 // ---------------------------------------------------------------------
-const settingsAdmin = requireRole('barangay_admin');
+const settingsAdmin = requireRole(...RECORDS);
+/** Fee amounts are money: only the Treasurer sets them. Everyone in the office can read the list. */
+const feeAdmin = requireRole('treasurer');
+const typesViewer = requireRole(...RECORDS, 'treasurer');
 
-requestsRouter.get('/manage/request-types', settingsAdmin, async (_req, res) => {
+requestsRouter.get('/manage/request-types', typesViewer, async (_req, res) => {
   const [types, fees, exLinks, exTypes, pickup] = await Promise.all([
     loadTypes(),
     db.from('request_type_fees').select('*').order('effective_from', { ascending: false }),
@@ -844,6 +852,7 @@ const typeUpdate = z.object({
   is_active: z.boolean().optional(),
   description: z.string().trim().max(500).nullable().optional(),
   requires_pickup: z.boolean().optional(),
+  needs_pb_approval: z.boolean().optional(),
   validity_days: z.number().int().min(1).max(3650).nullable().optional(),
   template_title: z.string().trim().max(200).nullable().optional(),
   template_body: z.string().max(10000).nullable().optional(),
@@ -858,7 +867,7 @@ requestsRouter.put('/manage/request-types/:id', settingsAdmin, async (req, res) 
   res.json({ ok: true });
 });
 
-requestsRouter.post('/manage/request-types/:id/fee', settingsAdmin, async (req, res) => {
+requestsRouter.post('/manage/request-types/:id/fee', feeAdmin, async (req, res) => {
   const { id } = parse(z.object({ id: z.uuid() }), req.params);
   const { amount, effective_from } = parse(z.object({ amount: z.number().min(0).max(100000), effective_from: isoDate }), req.body);
   check(await db.from('request_type_fees').insert({ request_type_id: id, amount, effective_from, set_by: req.auth!.userId }));

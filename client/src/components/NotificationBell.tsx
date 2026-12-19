@@ -41,7 +41,7 @@ export function NotificationBell() {
   return (
     <Link
       to="/notifications"
-      className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#dfe6ea] bg-surface text-[#33505f] shadow-sm transition hover:-translate-y-px hover:border-[#c9d4da] hover:shadow"
+      className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#dfeae5] bg-surface text-[#32604b] shadow-sm transition hover:-translate-y-px hover:border-[#c9dad2] hover:shadow"
       aria-label={count ? `Notifications, ${count} new` : 'Notifications'}
     >
       <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8">

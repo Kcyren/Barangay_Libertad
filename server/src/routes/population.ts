@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { ADMIN_ROLES, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { ADMIN_ROLES, requireAuth, requireProfile, requireRole, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, conflict, notFound } from '../lib/errors.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
@@ -17,7 +17,7 @@ import { temporaryPassword } from './residentIds.js';
  */
 export const populationRouter = Router();
 const anyAdmin = [requireAuth, requireProfile, requireRole(...ADMIN_ROLES)];
-const office = [requireAuth, requireProfile, requireRole('barangay_admin')];
+const office = [requireAuth, requireProfile, requireRole(...RECORDS)];
 const idParam = z.object({ id: z.uuid() });
 
 const CIVIL = ['single', 'married', 'widowed', 'separated', 'annulled', 'live_in'] as const;

@@ -88,7 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthState>(() => {
     const roles = me?.roles ?? [];
-    const hasRole = (...wanted: RoleName[]) => roles.includes('super_admin') || wanted.some((r) => roles.includes(r));
+    // Only the roles a person actually holds. The System Administrator does technical work only.
+    const hasRole = (...wanted: RoleName[]) => wanted.some((r) => roles.includes(r));
     return {
       session,
       me,

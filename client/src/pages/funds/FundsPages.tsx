@@ -230,7 +230,7 @@ function MonthlyChart({ entries, year }: { entries: Entry[]; year: number }) {
         </div>
         <div className="relative h-56" onMouseLeave={() => setHover(null)}>
           {ticks.map((v) => (
-            <span key={v} aria-hidden className={`absolute inset-x-0 border-t ${v === 0 ? 'border-[#9fb0ba]' : 'border-dashed border-line'}`} style={{ bottom: `${(v / top) * 100}%` }} />
+            <span key={v} aria-hidden className={`absolute inset-x-0 border-t ${v === 0 ? 'border-[#9ebbad]' : 'border-dashed border-line'}`} style={{ bottom: `${(v / top) * 100}%` }} />
           ))}
           <div className="absolute inset-0 flex" role="group" aria-label={t('Bar chart of money in and out per month. The table below has the same numbers.', 'Bar chart ng pera bawat buwan. Nasa table sa ibaba ang parehong numero.')}>
             {rows.map((r, i) => (
@@ -274,7 +274,7 @@ function MonthlyChart({ entries, year }: { entries: Entry[]; year: number }) {
         </div>
         <span />
         <div className="flex">
-          {rows.map((r, i) => <span key={r.month} className={`flex-1 text-center text-[0.65rem] font-semibold ${future(i) ? 'text-[#b3c0c7]' : 'text-muted'}`}>{r.month.slice(0, 3)}</span>)}
+          {rows.map((r, i) => <span key={r.month} className={`flex-1 text-center text-[0.65rem] font-semibold ${future(i) ? 'text-[#b3c8be]' : 'text-muted'}`}>{r.month.slice(0, 3)}</span>)}
         </div>
       </div>
 
@@ -465,7 +465,7 @@ export function FundsPage() {
   return (
     <div className="space-y-6">
       {/* Official header, like the board posted at the hall */}
-      <section className="overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_18px_40px_-24px_rgba(16,38,60,0.45)]">
+      <section className="overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_18px_40px_-24px_rgba(16,52,36,0.45)]">
         <div className="h-1.5 bg-[linear-gradient(90deg,#0038a8_0_33.3%,#fcd116_33.3%_66.6%,#ce1126_66.6%)]" aria-hidden />
         <div className="flex flex-col gap-5 px-5 py-6 sm:flex-row sm:items-center sm:px-8 sm:py-7">
           <img src="/favicon.svg" alt="" width="88" height="88" className="h-20 w-20 shrink-0 sm:h-[88px] sm:w-[88px]" />
@@ -582,6 +582,7 @@ export function FundsPage() {
 // ---------------------------------------------------------------------
 export function FundsAdminPage() {
   const [params, setParams] = useSearchParams();
+  const canEdit = useAuth().hasRole('treasurer');
   const tab = params.get('tab') ?? 'record';
   const tabs = [
     { key: 'record', label: 'Money in and out' },
@@ -595,13 +596,14 @@ export function FundsAdminPage() {
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'btn-primary whitespace-nowrap' : 'btn-secondary whitespace-nowrap'} onClick={() => setParams({ tab: t.key })}>{t.label}</button>
         ))}
       </div>
-      {tab === 'record' && <RecordMoney />}
-      {tab === 'payments' && <PaymentSettings />}
+      {!canEdit && <Alert tone="info" title="View only">Only the Barangay Treasurer can add money records, void them or change fees. You can look at everything here.</Alert>}
+      {tab === 'record' && <RecordMoney readOnly={!canEdit} />}
+      {tab === 'payments' && (canEdit ? <PaymentSettings /> : <fieldset disabled className="min-w-0"><PaymentSettings /></fieldset>)}
     </div>
   );
 }
 
-function RecordMoney() {
+function RecordMoney({ readOnly = false }: { readOnly?: boolean }) {
   const period = usePeriod();
   const { data, error, load, query } = useReport(period.year, period.month);
   const [cats, setCats] = useState<{ income: string[]; expense: string[] }>({ income: [], expense: [] });
@@ -650,7 +652,7 @@ function RecordMoney() {
   const list = (kind === 'income' ? cats.income : cats.expense).filter((c) => !c.startsWith('Service fees'));
   return (
     <div className="space-y-5">
-      <form onSubmit={submit} className="card space-y-3">
+      {!readOnly && <form onSubmit={submit} className="card space-y-3">
         <h2 className="text-lg font-semibold">Record an entry</h2>
         {msg && <Alert tone="ok">{msg}</Alert>}
         {err && <Alert tone="danger">{err}</Alert>}
@@ -691,7 +693,7 @@ function RecordMoney() {
         </div>
         <p className="text-xs text-muted">Do not put residents' names or private details here: this is public. Document fees are added automatically when a document is released.</p>
         <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Record'}</button>
-      </form>
+      </form>}
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -703,7 +705,7 @@ function RecordMoney() {
         {data && (
           <>
             <Totals t={data.totals} />
-            <EntryList entries={data.entries} onVoid={voidEntry} />
+            <EntryList entries={data.entries} onVoid={readOnly ? undefined : voidEntry} />
           </>
         )}
       </section>

@@ -1,12 +1,26 @@
-export type RoleName = 'super_admin' | 'barangay_admin' | 'sk_admin' | 'health_admin' | 'tanod_admin' | 'vawc_desk';
+export type RoleName = 'super_admin' | 'barangay_admin' | 'secretary' | 'treasurer' | 'sk_admin' | 'health_admin' | 'tanod_admin' | 'vawc_desk';
 export type UserStatus = 'pending' | 'verified' | 'rejected' | 'suspended';
 
 export const ROLE_LABELS: Record<RoleName, string> = {
-  super_admin: 'Super Admin',
-  barangay_admin: 'Barangay Admin',
+  super_admin: 'System Administrator',
+  barangay_admin: 'Punong Barangay',
+  secretary: 'Barangay Secretary',
+  treasurer: 'Barangay Treasurer',
   sk_admin: 'SK Admin',
   health_admin: 'Health Center Admin',
   tanod_admin: 'Tanod Admin',
+  vawc_desk: 'VAWC desk',
+};
+
+/** Role names in Filipino, for when the site is in Filipino. */
+export const ROLE_LABELS_FIL: Record<RoleName, string> = {
+  super_admin: 'Tagapamahala ng sistema',
+  barangay_admin: 'Punong Barangay',
+  secretary: 'Kalihim ng Barangay',
+  treasurer: 'Ingat-yaman ng Barangay',
+  sk_admin: 'Sangguniang Kabataan',
+  health_admin: 'Health center',
+  tanod_admin: 'Punong Tanod',
   vawc_desk: 'VAWC desk',
 };
 

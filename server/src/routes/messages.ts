@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { canManageOffice, hasRole, requireAuth, requireProfile } from '../middleware/auth.js';
+import { canManageOffice, hasRole, requireAuth, requireProfile, RECORDS } from '../middleware/auth.js';
 import { check, forbidden, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { audit, notify } from '../lib/audit.js';
@@ -25,18 +25,18 @@ async function load(req: Request, type: ItemType, id: string): Promise<{ owner: 
       | null;
     if (!r) throw notFound('Request not found.');
     const t = r.request_types;
-    const canWrite = !!t && (t.privacy_level === 'private' ? hasRole(req, 'barangay_admin') : canManageOffice(req, t.handled_by_office_id));
+    const canWrite = !!t && (t.privacy_level === 'private' ? hasRole(req, ...RECORDS) : canManageOffice(req, t.handled_by_office_id));
     return { owner: r.user_id, canWrite, notifyType: 'request', refId: id, label: `your ${t?.name ?? 'request'}${r.request_number ? ` (${r.request_number})` : ''}` };
   }
   if (type === 'resident_id') {
     const r = check(await db.from('resident_id_applications').select('user_id').eq('id', id).maybeSingle()) as { user_id: string } | null;
     if (!r) throw notFound('Application not found.');
-    return { owner: r.user_id, canWrite: hasRole(req, 'barangay_admin'), notifyType: 'resident_id', refId: id, label: 'your Resident ID' };
+    return { owner: r.user_id, canWrite: hasRole(req, ...RECORDS), notifyType: 'resident_id', refId: id, label: 'your Resident ID' };
   }
   if (type === 'verification') {
     const r = check(await db.from('verification_requests').select('user_id').eq('id', id).maybeSingle()) as { user_id: string } | null;
     if (!r) throw notFound('Not found.');
-    return { owner: r.user_id, canWrite: hasRole(req, 'barangay_admin'), notifyType: 'verification', refId: id, label: 'your account' };
+    return { owner: r.user_id, canWrite: hasRole(req, ...RECORDS), notifyType: 'verification', refId: id, label: 'your account' };
   }
   if (type === 'medicine') {
     const r = check(await db.from('medicine_requests').select('user_id, patient_name').eq('id', id).maybeSingle()) as { user_id: string; patient_name: string } | null;

@@ -27,10 +27,10 @@ export function AboutPage() {
   return (
     <div>
       <PageHeader title={t('About', 'Tungkol sa amin')} subtitle={t('Who we are and how to reach us.', 'Sino kami at paano kami makontak.')} />
-      <section className="mb-6 rounded-3xl border-l-4 border-gold bg-gradient-to-br from-[#16374c] to-[#10263c] p-6 text-white sm:p-8">
+      <section className="mb-6 rounded-3xl border-l-4 border-gold bg-gradient-to-br from-[#154d33] to-[#0f3d28] p-6 text-white sm:p-8">
         <p className="text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#d5bd8f]">{place || t('Community portal', 'Community portal')}</p>
         <h2 className="mt-2 text-2xl font-bold tracking-tight">{name}</h2>
-        <p className="mt-2 max-w-2xl text-[0.9rem] leading-relaxed text-[#c3d2d8]">
+        <p className="mt-2 max-w-2xl text-[0.9rem] leading-relaxed text-[#c2d9ce]">
           {t(
             'This portal brings announcements, services and public records of the barangay online, so every resident can be informed and served, even without visiting the hall.',
             'Inilalapit ng portal na ito ang mga anunsyo, serbisyo at pampublikong rekord ng barangay, para maabot at mapagsilbihan ang bawat residente kahit hindi pumunta sa hall.',
@@ -49,13 +49,13 @@ export function AboutPage() {
           <span className="ico ico-gold"><Icon name="grid" /></span>
           <h3 className="mt-3 text-sm font-bold">{t('Open to everyone', 'Bukas sa lahat')}</h3>
           <p className="mt-1 text-muted">{t('Announcements, the officials directory, services and fees, and the transparency board need no account.', 'Hindi kailangan ng account para sa anunsyo, directory, serbisyo at bayarin, at transparency board.')}</p>
-          <Link to="/transparency" className="mt-2 inline-flex items-center gap-2 font-bold text-[#264f66]">{t('View transparency board', 'Tingnan ang transparency board')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+          <Link to="/transparency" className="mt-2 inline-flex items-center gap-2 font-bold text-[#246848]">{t('View transparency board', 'Tingnan ang transparency board')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
         </section>
         <section className="card">
           <span className="ico ico-blue"><Icon name="shield" /></span>
           <h3 className="mt-3 text-sm font-bold">{t('For verified residents', 'Para sa beripikadong residente')}</h3>
           <p className="mt-1 text-muted">{t('Document requests, reports, programs and community chats are for verified residents, to keep personal information safe (RA 10173).', 'Para sa beripikadong residente ang hiling ng dokumento, ulat, programa at chats, para protektado ang personal na impormasyon (RA 10173).')}</p>
-          <Link to="/privacy" className="mt-2 inline-flex items-center gap-2 font-bold text-[#264f66]">{t('Privacy notice', 'Abiso sa privacy')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
+          <Link to="/privacy" className="mt-2 inline-flex items-center gap-2 font-bold text-[#246848]">{t('Privacy notice', 'Abiso sa privacy')} <Icon name="arrow" className="h-[15px] w-[15px]" /></Link>
         </section>
       </div>
       {hotlines.length > 0 && (

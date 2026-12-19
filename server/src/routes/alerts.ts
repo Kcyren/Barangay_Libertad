@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { hasRole, optionalAuth, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { hasRole, optionalAuth, requireAuth, requireProfile, requireRole, EMERGENCY } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { audit, notifyMany } from '../lib/audit.js';
@@ -59,7 +59,7 @@ const alertSchema = z.object({
   calamity_type: z.enum(['typhoon', 'flood', 'fire', 'earthquake', 'other']).default('other'),
 });
 
-alertsRouter.post('/alerts', requireAuth, requireProfile, requireRole('barangay_admin'), async (req, res) => {
+alertsRouter.post('/alerts', requireAuth, requireProfile, requireRole(...EMERGENCY), async (req, res) => {
   const input = parse(alertSchema, req.body);
   if (input.start_checkin && (await activeEvent())) throw conflict('A calamity check-in is already running. End it first.');
   const feed = check(await db.from('feeds').select('id').eq('slug', 'all').single()) as { id: string };
@@ -100,7 +100,7 @@ alertsRouter.post('/alerts', requireAuth, requireProfile, requireRole('barangay_
   res.status(201).json({ post_id: post.id, calamity_event_id: eventId, recipients: everyone.length });
 });
 
-alertsRouter.post('/alerts/:postId/end', requireAuth, requireProfile, requireRole('barangay_admin'), async (req, res) => {
+alertsRouter.post('/alerts/:postId/end', requireAuth, requireProfile, requireRole(...EMERGENCY), async (req, res) => {
   const { postId } = parse(z.object({ postId: z.uuid() }), req.params);
   const row = check(
     await db.from('posts').update({ is_emergency: false, is_pinned: false }).eq('id', postId).eq('is_emergency', true).select('id').maybeSingle(),
@@ -201,10 +201,10 @@ alertsRouter.get('/calamity/:id/board', requireAuth, requireProfile, async (req,
   for (const r of rows) counts[r.status]++;
   const order = { need_help: 0, no_answer: 1, safe: 2 } as const;
   rows.sort((a, b) => order[a.status] - order[b.status] || a.purok.localeCompare(b.purok) || a.name.localeCompare(b.name));
-  res.json({ event, counts, rows, can_end: hasRole(req, 'barangay_admin') && !event.ended_at });
+  res.json({ event, counts, rows, can_end: hasRole(req, ...EMERGENCY) && !event.ended_at });
 });
 
-alertsRouter.post('/calamity/:id/end', requireAuth, requireProfile, requireRole('barangay_admin'), async (req, res) => {
+alertsRouter.post('/calamity/:id/end', requireAuth, requireProfile, requireRole(...EMERGENCY), async (req, res) => {
   const { id } = parse(z.object({ id: z.uuid() }), req.params);
   const row = check(
     await db.from('calamity_events').update({ ended_at: new Date().toISOString(), ended_by: req.auth!.userId }).eq('id', id).is('ended_at', null).select('id').maybeSingle(),

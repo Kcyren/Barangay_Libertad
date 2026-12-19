@@ -6,7 +6,7 @@ import { env } from '../env.js';
 import multer from 'multer';
 import { z } from 'zod';
 import { db, BUCKET_ID_DOCS } from '../supabase.js';
-import { requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireProfile, requireRole, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit, notify } from '../lib/audit.js';
@@ -30,7 +30,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 const signatureUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
 const feature = requireFeature('resident_id');
 const resident = [requireAuth, requireProfile, feature];
-const staff = [requireAuth, requireProfile, feature, requireRole('barangay_admin')];
+const staff = [requireAuth, requireProfile, feature, requireRole(...RECORDS)];
 const idParam = z.object({ id: z.uuid() });
 const OPEN = ['pending', 'needs_changes', 'for_printing', 'printed'];
 const STATUSES = ['pending', 'needs_changes', 'for_printing', 'printed', 'released', 'rejected', 'cancelled'] as const;
@@ -146,8 +146,15 @@ async function withUrls(rows: App[], opts: { staff: boolean }) {
     ...rows.flatMap((r) => [r.photo_path, r.signature_path]),
     opts.staff ? s.punong_barangay_signature_path : null,
   ], 1800);
+  // Staff see how each resident signs in: their email, or their ID number when they have none.
+  const logins = new Map<string, string>();
+  if (opts.staff && rows.length) {
+    const ps = check(await db.from('profiles').select('id, email').in('id', [...new Set(rows.map((r) => r.user_id))])) as { id: string; email: string | null }[];
+    for (const p of ps) if (p.email) logins.set(p.id, p.email);
+  }
   return rows.map((r) => ({
     ...r,
+    login_email: opts.staff ? ((logins.get(r.user_id) ?? '').endsWith('@' + NO_EMAIL_DOMAIN) ? null : (logins.get(r.user_id) ?? null)) : undefined,
     purok_name: (r.puroks as { name: string } | null)?.name ?? null,
     puroks: undefined,
     photo_url: urls.get(r.photo_path) ?? null,

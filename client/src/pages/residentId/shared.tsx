@@ -3,6 +3,7 @@ import { useLang } from '../../lib/i18n';
 import { ResidentIdCard, downloadCardPng, useCardAssets, type CardData, type CardImages, type CardSettings } from '../../components/ResidentIdCard';
 
 export type IdApplication = CardData & {
+  login_email?: string | null;
   id: string;
   user_id: string;
   status: 'pending' | 'needs_changes' | 'for_printing' | 'printed' | 'released' | 'rejected' | 'cancelled';

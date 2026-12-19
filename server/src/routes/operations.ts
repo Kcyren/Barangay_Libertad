@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { db } from '../supabase.js';
 import { env } from '../env.js';
-import { hasRole, optionalAuth, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { hasRole, optionalAuth, requireAuth, requireProfile, requireRole, RECORDS } from '../middleware/auth.js';
 import { check, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { todayIso } from '../lib/age.js';
 import { parse } from '../lib/validate.js';
@@ -46,7 +46,7 @@ function monthRange(month: string) {
 
 async function buildStats(req: Request, month: string) {
   const { from, to } = monthRange(month);
-  const all = hasRole(req, 'barangay_admin');
+  const all = hasRole(req, ...RECORDS, 'treasurer');
   const offices = req.auth!.managedOfficeIds;
 
   const types = check(await db.from('request_types').select('id, name, handled_by_office_id, privacy_level')) as {
@@ -279,7 +279,7 @@ async function runDaily(req: Request, res: Response) {
 // ---------------------------------------------------------------------
 // Backups list
 // ---------------------------------------------------------------------
-operationsRouter.get('/manage/exports', requireRole('barangay_admin'), async (_req, res) => {
+operationsRouter.get('/manage/exports', requireRole('barangay_admin', 'super_admin'), async (_req, res) => {
   const { data: folders } = await db.storage.from(EXPORTS).list('', { limit: 100, sortBy: { column: 'name', order: 'desc' } });
   const days = (folders ?? []).map((f) => f.name).filter((n) => /^\d{4}-\d{2}-\d{2}$/.test(n)).slice(0, 31);
   const out = [];
@@ -290,7 +290,7 @@ operationsRouter.get('/manage/exports', requireRole('barangay_admin'), async (_r
   res.json(out);
 });
 
-operationsRouter.post('/manage/exports/link', requireRole('barangay_admin'), async (req, res) => {
+operationsRouter.post('/manage/exports/link', requireRole('barangay_admin', 'super_admin'), async (req, res) => {
   const { path } = parse(z.object({ path: z.string().regex(/^\d{4}-\d{2}-\d{2}\/[a-z0-9-]+\.csv$/) }), req.body);
   if (path.includes('audit-log') && !hasRole(req, 'super_admin')) throw forbidden('Only the Super Admin can download the audit log.');
   const { data, error } = await db.storage.from(EXPORTS).createSignedUrl(path, 120, { download: true });

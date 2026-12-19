@@ -3,18 +3,18 @@
 /* Semantic colors. High-contrast mode swaps these values. */
 @theme {
   /* Palette from the Barangay Libertad UI design */
-  --color-canvas: #f1f4f5;
+  --color-canvas: #f3f5f1;
   --color-surface: #ffffff;
-  --color-ink: #152a3c;
-  --color-muted: #596e7b;
-  --color-line: #d9e0e3;
-  --color-brand: #193f59;
-  --color-brand-strong: #102c40;
-  --color-brand-soft: #e9eff3;
+  --color-ink: #14241c;
+  --color-muted: #4a5d53;
+  --color-line: #d6e0da;
+  --color-brand: #14532d;
+  --color-brand-strong: #0d3b20;
+  --color-brand-soft: #e8f1ea;
   --color-on-brand: #ffffff;
-  --color-navy: #10263c;
-  --color-footer: #0f2536;
-  --color-hero: #16374c;
+  --color-navy: #0f2a1e;
+  --color-footer: #0f2a1e;
+  --color-hero: #123826;
   --color-gold: #bd9b62;
   --color-gold-soft: #f3ecdf;
   --color-gold-ink: #896a32;
@@ -62,12 +62,12 @@ html[data-contrast="high"] a { text-decoration: underline; }
   .btn-danger {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
   }
-  .btn-primary { @apply bg-brand text-on-brand shadow-[0_2px_8px_rgba(25,63,89,0.25)] hover:bg-brand-strong hover:shadow-[0_4px_14px_rgba(25,63,89,0.3)]; }
-  .btn-secondary { @apply border border-[#cfdadd] bg-surface text-[#24485b] hover:bg-[#f3f6f7]; }
+  .btn-primary { @apply bg-brand text-on-brand shadow-[0_2px_8px_rgba(16,52,36,0.25)] hover:bg-brand-strong hover:shadow-[0_4px_14px_rgba(16,52,36,0.3)]; }
+  .btn-secondary { @apply border border-[#cfddd6] bg-surface text-[#235c41] hover:bg-[#f3f7f5]; }
   .btn-danger { @apply bg-danger text-white hover:opacity-90; }
-  .field-label { @apply mb-1.5 block text-sm font-bold text-[#3d5566]; }
+  .field-label { @apply mb-1.5 block text-sm font-bold text-[#3c6753]; }
   .field-input {
-    @apply block min-h-11 w-full rounded-xl border border-[#d9e0e3] bg-surface px-3 py-2 text-ink placeholder:text-muted focus:border-brand focus:ring-4 focus:ring-[#193f59]/10 focus:outline-none transition;
+    @apply block min-h-11 w-full rounded-xl border border-[#d9e3de] bg-surface px-3 py-2 text-ink placeholder:text-muted focus:border-brand focus:ring-4 focus:ring-[#175b3b]/10 focus:outline-none transition;
   }
   .card { @apply rounded-2xl border border-[#dce4e4] bg-surface p-4 sm:p-5; }
 }
@@ -77,15 +77,15 @@ html[data-contrast="high"] a { text-decoration: underline; }
    --------------------------------------------------------------------- */
 
 @layer components {
-  .card { box-shadow: 0 1px 2px rgba(13, 35, 52, 0.04), 0 4px 16px rgba(13, 35, 52, 0.04); }
+  .card { box-shadow: 0 1px 2px rgba(16,52,36, 0.04), 0 4px 16px rgba(16,52,36, 0.04); }
   a.card { transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
-  a.card:hover { transform: translateY(-2px); border-color: #c9d4da; box-shadow: 0 2px 4px rgba(13, 35, 52, 0.05), 0 12px 28px rgba(13, 35, 52, 0.09); }
+  a.card:hover { transform: translateY(-2px); border-color: #c9dad2; box-shadow: 0 2px 4px rgba(16,52,36, 0.05), 0 12px 28px rgba(16,52,36, 0.09); }
   a.card:active { transform: translateY(0); }
-  .ico { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#e9eff3] text-[#24485b]; }
+  .ico { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#e9f3ee] text-[#235c41]; }
   .ico-gold { @apply bg-gold-soft text-[#896a32]; }
-  .ico-blue { @apply bg-[#e9eef3] text-[#466b7d]; }
+  .ico-blue { @apply bg-[#e9f3ee] text-[#457e63]; }
   .ico-pink { @apply bg-[#f6eceb] text-[#a1403b]; }
-  .tag { @apply inline-block rounded-[3px] bg-[#e7eff0] px-2 py-1 text-[0.65rem] font-extrabold tracking-wide text-[#345e62]; }
+  .tag { @apply inline-block rounded-[3px] bg-[#e7f0ec] px-2 py-1 text-[0.65rem] font-extrabold tracking-wide text-[#33634d]; }
   .eyebrow { @apply text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-[#8a6b39]; }
   .stat-value { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
 }
@@ -103,13 +103,13 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 /* ---------------------------------------------------------------------
    Interaction polish
    --------------------------------------------------------------------- */
-* { scrollbar-width: thin; scrollbar-color: #b9c5cd transparent; }
+* { scrollbar-width: thin; scrollbar-color: #b8cec4 transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #b9c5cd; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
-::-webkit-scrollbar-thumb:hover { background: #8fa1ad; background-clip: content-box; border: 3px solid transparent; }
-.sidebar-scroll { scrollbar-color: #2c4a60 transparent; }
-.sidebar-scroll::-webkit-scrollbar-thumb { background: #2c4a60; background-clip: content-box; }
+::-webkit-scrollbar-thumb { background: #b8cec4; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #8eae9f; background-clip: content-box; border: 3px solid transparent; }
+.sidebar-scroll { scrollbar-color: #2b6148 transparent; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: #2b6148; background-clip: content-box; }
 
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .page-in { animation: page-in 0.22s ease-out; }

@@ -43,6 +43,22 @@ export function ResidentIdAdminPage() {
   const apps = data?.applications ?? [];
 
   const startPrint = (list: IdApplication[]) => setPrinting(list);
+  const [notice, setNotice] = useState('');
+  /** For IDs printed outside this website: move them to "Ready to claim" and tell the residents. */
+  const markReady = async (ids: string[]) => {
+    if (!ids.length) return;
+    if (!confirm(t(`Mark ${ids.length} ID(s) as printed and ready to claim? The residents will be told to claim them at the barangay hall.`, `Markahan ang ${ids.length} ID bilang na-print at handa nang kunin? Sasabihan ang mga residente na kunin ito sa barangay hall.`))) return;
+    setError('');
+    try {
+      await api('/manage/resident-ids/mark-printed', { method: 'POST', json: { ids } });
+      setSelected(new Set());
+      setOpenId(null);
+      setNotice(t(`${ids.length} ID(s) moved to Ready to claim.`, `${ids.length} ID ang nailipat sa Handa nang kunin.`));
+      load();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -64,6 +80,7 @@ export function ResidentIdAdminPage() {
         </div>
 
         {error && <div className="mt-4"><Alert tone="danger">{error}</Alert></div>}
+        {notice && <div className="mt-4"><Alert tone="ok">{notice}</Alert></div>}
         {!data && !error && <Spinner />}
 
         {data && PRINT_TABS.includes(tab) && apps.length > 0 && (
@@ -78,7 +95,12 @@ export function ResidentIdAdminPage() {
                 {SIZES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
             </label>
-            <button className="btn-primary ml-auto" disabled={!selected.size} onClick={() => startPrint(apps.filter((a) => selected.has(a.id)))}>
+            {tab === 'for_printing' && (
+              <button className="btn-secondary ml-auto" disabled={!selected.size} onClick={() => void markReady([...selected])} title={t('Use this if you printed the IDs another way', 'Gamitin ito kung na-print ang ID sa ibang paraan')}>
+                ✓ {t('Mark as ready to claim', 'Markahang handa nang kunin')} ({selected.size})
+              </button>
+            )}
+            <button className={`btn-primary ${tab === 'for_printing' ? '' : 'ml-auto'}`} disabled={!selected.size} onClick={() => startPrint(apps.filter((a) => selected.has(a.id)))}>
               🖨 {tab === 'for_printing' ? t('Print selected', 'I-print ang napili') : t('Reprint selected', 'I-print muli ang napili')} ({selected.size})
             </button>
           </div>
@@ -106,7 +128,7 @@ export function ResidentIdAdminPage() {
               <button className="btn-secondary min-h-9 px-3 text-xs" onClick={() => setOpenId(openId === a.id ? null : a.id)}>{openId === a.id ? t('Close', 'Isara') : t('Open', 'Buksan')}</button>
               {openId === a.id && settings && (
                 <div className="basis-full">
-                  <Detail app={a} settings={settings} onDone={(h) => { setOpenId(null); if (h) setHandover(h); load(); }} onPrint={() => startPrint([a])} />
+                  <Detail app={a} settings={settings} onDone={(h) => { setOpenId(null); if (h) setHandover(h); load(); }} onPrint={() => startPrint([a])} onReady={() => void markReady([a.id])} />
                 </div>
               )}
             </li>
@@ -162,7 +184,7 @@ function HandoverSlip({ h, onClose }: { h: Handover; onClose: () => void }) {
   );
 }
 
-function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settings: CardSettings; onDone: (handover?: Handover) => void; onPrint: () => void }) {
+function Detail({ app, settings, onDone, onPrint, onReady }: { app: IdApplication; settings: CardSettings; onDone: (handover?: Handover) => void; onPrint: () => void; onReady: () => void }) {
   const { t } = useLang();
   const [mode, setMode] = useState<'none' | 'changes' | 'decline'>('none');
   const [fields, setFields] = useState<string[]>([]);
@@ -211,6 +233,22 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
             {t('This person signed up but is not verified yet, so check the details against a valid ID when they claim the card. Approving this Resident ID also verifies their account and adds them to the residents list.', 'Nag-sign up ang taong ito pero hindi pa verified, kaya suriin ang detalye laban sa valid ID kapag kinuha ang card. Ang pag-apruba ng Resident ID ay magve-verify rin ng account at idadagdag sila sa listahan ng mga residente.')}
           </Alert>
         )}
+        <div className="rounded-xl border border-line bg-canvas p-3 text-sm">
+          <p className="font-bold">{t('How this resident signs in', 'Paano mag-sign in ang residenteng ito')}</p>
+          <p className="mt-1">
+            {app.login_email
+              ? <>{t('Email', 'Email')}: <strong className="break-all">{app.login_email}</strong>{app.id_number && <> · {t('or ID number', 'o ID number')} <strong>{app.id_number}</strong></>}</>
+              : app.id_number
+                ? <>{t('ID number', 'ID number')}: <strong>{app.id_number}</strong> ({t('no email given', 'walang ibinigay na email')})</>
+                : t('The ID number is given when the ID is approved.', 'Ibibigay ang ID number kapag naaprubahan ang ID.')}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            {t(
+              'Passwords are never saved where staff can see them. For people who applied without an account, a first password shows once on the handover slip when you release the ID. If it is lost, go to Population, open the person, and tap Reset password.',
+              'Hindi kailanman nase-save ang password kung saan makikita ng staff. Sa nag-apply nang walang account, isang beses lang lalabas ang unang password sa handover slip kapag ibinigay ang ID. Kung nawala, pumunta sa Populasyon, buksan ang tao, at pindutin ang I-reset ang password.',
+            )}
+          </p>
+        </div>
         {(app.duplicates?.length ?? 0) > 0 && (
           <div className="rounded-xl border-2 border-danger/40 bg-danger/5 p-3">
             <p className="text-sm font-bold text-danger">⚠ {t('Possible duplicate: same name and birthdate', 'Posibleng doble: parehong pangalan at kapanganakan')}</p>
@@ -310,6 +348,7 @@ function Detail({ app, settings, onDone, onPrint }: { app: IdApplication; settin
         )}
 
         {app.status === 'for_printing' && <button className="btn-primary" onClick={onPrint}>🖨 {t('Print this ID', 'I-print ang ID na ito')}</button>}
+        {app.status === 'for_printing' && <button className="btn-secondary" onClick={onReady}>✓ {t('Already printed: mark as ready to claim', 'Na-print na: markahang handa nang kunin')}</button>}
         {app.status === 'printed' && (
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary" disabled={busy} onClick={() => { if (confirm(t('Released? Make sure the right thumbmark was taken and the resident signed for it.', 'Naibigay na? Siguraduhing nakunan ang kanang thumbmark at pumirma ang residente.'))) void act('release'); }}>

@@ -106,7 +106,9 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
   if (!builtName) throw badRequest('Enter your first and last name.');
   if (input.resident_since && input.resident_since > new Date().getFullYear()) throw badRequest('Enter a valid year.');
   // Sent back to fix only some parts: the old ID photo is reused unless it is one of them.
-  const fix = existing?.status === 'rejected' ? ((existing as { fix_fields?: string[] | null }).fix_fields ?? []) : [];
+  const rawFix = existing?.status === 'rejected' ? ((existing as { fix_fields?: string[] | null }).fix_fields ?? []) : [];
+  // Declined sign-ups fill in the whole form again.
+  const fix = rawFix.filter((k) => k !== 'declined');
   let keptPath: string | null = null;
   let keptFrom: string | null = null;
   if (fix.length && !fix.includes('id_photo') && !req.file) {
@@ -170,7 +172,7 @@ meRouter.post('/me/onboarding', onboardingLimiter, requireAuth, idPhotoUpload.si
       guardian_name: isMinor ? input.guardian_name : null,
       status: 'pending' as const,
       status_reason: null,
-      ...(fix.length ? { fix_fields: [] } : {}),
+      ...(rawFix.length ? { fix_fields: [] } : {}),
     };
     const { error: profileError } = await db.from('profiles').upsert(profileRow);
     if (profileError) {

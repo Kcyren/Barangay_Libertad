@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, BUCKET_ID_DOCS } from '../supabase.js';
-import { canManageOffice, hasRole, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { canManageOffice, hasRole, requireAuth, requireProfile, requireRole, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
 import { todayIso } from '../lib/age.js';
 import { isoDate, parse } from '../lib/validate.js';
@@ -130,7 +130,7 @@ extrasRouter.post('/households/invites/:id', households, ...auth, async (req, re
   res.json({ ok: true });
 });
 
-extrasRouter.get('/admin/households', households, ...auth, requireRole('barangay_admin'), async (req, res) => {
+extrasRouter.get('/admin/households', households, ...auth, requireRole(...RECORDS), async (req, res) => {
   const { purok_id, format } = parse(z.object({ purok_id: z.uuid().optional(), format: z.enum(['json', 'csv']).default('json') }), req.query);
   let q = db.from('households').select('id, address, purok_id, head_user_id, profiles!households_head_user_id_fkey(full_name, phone)').order('address');
   if (purok_id) q = q.eq('purok_id', purok_id);
@@ -255,7 +255,7 @@ extrasRouter.get('/feedback/given', feedback, ...auth, async (req, res) => {
   res.json({ given: !!row, enabled: true });
 });
 
-extrasRouter.get('/manage/feedback', feedback, ...auth, requireRole('barangay_admin'), async (_req, res) => {
+extrasRouter.get('/manage/feedback', feedback, ...auth, requireRole(...RECORDS), async (_req, res) => {
   const rows = check(await db.from('service_feedback').select('service_key, rating, comment, created_at').order('created_at', { ascending: false }).limit(2000)) as { service_key: string; rating: number; comment: string | null; created_at: string }[];
   const keys = [...new Set(rows.map((r) => r.service_key))];
   res.json({
@@ -308,7 +308,7 @@ extrasRouter.post('/requests/:id/pickup', slots, ...auth, async (req, res) => {
   res.json({ ok: true });
 });
 
-extrasRouter.get('/manage/pickup-slots', slots, ...auth, requireRole('barangay_admin'), async (req, res) => {
+extrasRouter.get('/manage/pickup-slots', slots, ...auth, requireRole(...RECORDS), async (req, res) => {
   const { date } = parse(z.object({ date: isoDate.optional() }), req.query);
   const rows = check(await db.from('pickup_slots').select('*').gte('slot_date', date ?? todayIso()).order('slot_date').order('start_time').limit(300)) as PickupSlot[];
   const loaded = await slotLoad(rows);
@@ -324,7 +324,7 @@ function addMinutes(t: string, m: number) {
 }
 
 /** Open a day: slots from start to end, using the slot length and capacity in settings. */
-extrasRouter.post('/manage/pickup-slots', slots, ...auth, requireRole('barangay_admin'), async (req, res) => {
+extrasRouter.post('/manage/pickup-slots', slots, ...auth, requireRole(...RECORDS), async (req, res) => {
   const input = parse(z.object({ slot_date: isoDate, start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/), skip_lunch: z.boolean().default(true) }), req.body);
   if (input.end <= input.start) throw badRequest('End must be after start.');
   const s = check(await db.from('barangay_settings').select('pickup_slot_minutes, pickup_slot_capacity').eq('id', 1).single()) as { pickup_slot_minutes: number; pickup_slot_capacity: number };
@@ -339,7 +339,7 @@ extrasRouter.post('/manage/pickup-slots', slots, ...auth, requireRole('barangay_
   res.status(201).json({ created: rows.length });
 });
 
-extrasRouter.delete('/manage/pickup-slots/:id', slots, ...auth, requireRole('barangay_admin'), async (req, res) => {
+extrasRouter.delete('/manage/pickup-slots/:id', slots, ...auth, requireRole(...RECORDS), async (req, res) => {
   const { id } = parse(idParam, req.params);
   const booked = check(await db.from('pickup_bookings').select('request_id, document_requests(user_id)').eq('slot_id', id)) as unknown as { document_requests: { user_id: string } | null }[];
   check(await db.from('pickup_slots').delete().eq('id', id));
@@ -379,11 +379,11 @@ async function ledPuroks(userId: string): Promise<string[]> {
   return rows.filter((r) => inTerm(r)).map((r) => r.purok_id);
 }
 
-extrasRouter.get('/admin/purok-leaders', leaders, ...auth, requireRole('barangay_admin'), async (_req, res) => {
+extrasRouter.get('/admin/purok-leaders', leaders, ...auth, requireRole(...RECORDS), async (_req, res) => {
   res.json(check(await db.from('purok_leaders').select('id, purok_id, user_id, term_start, term_end, profiles!purok_leaders_user_id_fkey(full_name)').order('created_at')));
 });
 
-extrasRouter.post('/admin/purok-leaders', leaders, ...auth, requireRole('barangay_admin'), async (req, res) => {
+extrasRouter.post('/admin/purok-leaders', leaders, ...auth, requireRole(...RECORDS), async (req, res) => {
   const input = parse(z.object({ purok_id: z.uuid(), user_id: z.uuid(), term_start: isoDate.nullable().default(null), term_end: isoDate.nullable().default(null) }), req.body);
   const person = check(await db.from('profiles').select('status, purok_id').eq('id', input.user_id).maybeSingle()) as { status: string; purok_id: string | null } | null;
   if (!person || person.status !== 'verified') throw badRequest('The leader must be a verified resident.');
@@ -392,7 +392,7 @@ extrasRouter.post('/admin/purok-leaders', leaders, ...auth, requireRole('baranga
   res.status(201).json({ ok: true });
 });
 
-extrasRouter.delete('/admin/purok-leaders/:id', leaders, ...auth, requireRole('barangay_admin'), async (req, res) => {
+extrasRouter.delete('/admin/purok-leaders/:id', leaders, ...auth, requireRole(...RECORDS), async (req, res) => {
   const { id } = parse(idParam, req.params);
   check(await db.from('purok_leaders').delete().eq('id', id));
   await audit(req, 'purok_leader.removed', { type: 'purok_leader', id }, {});
@@ -452,7 +452,7 @@ extrasRouter.post('/me/reverify', reverify, ...auth, idPhotoUpload.single('proof
   res.status(201).json({ ok: true });
 });
 
-extrasRouter.get('/admin/reverify', reverify, ...auth, requireRole('barangay_admin'), async (_req, res) => {
+extrasRouter.get('/admin/reverify', reverify, ...auth, requireRole(...RECORDS), async (_req, res) => {
   const cutoff = await reverifyCutoff();
   const submitted = check(await db.from('profiles').select('id, full_name, address, proof_of_address_date, reverify_proof_path, reverify_submitted_at').not('reverify_submitted_at', 'is', null).order('reverify_submitted_at')) as {
     reverify_proof_path: string | null;
@@ -467,7 +467,7 @@ extrasRouter.get('/admin/reverify', reverify, ...auth, requireRole('barangay_adm
   res.json({ cutoff, overdue, submitted: submitted.map(({ reverify_proof_path, ...s }) => ({ ...s, proof_url: reverify_proof_path ? (urls.get(reverify_proof_path) ?? null) : null })) });
 });
 
-extrasRouter.post('/admin/reverify/:id', reverify, ...auth, requireRole('barangay_admin'), async (req, res) => {
+extrasRouter.post('/admin/reverify/:id', reverify, ...auth, requireRole(...RECORDS), async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { approve, reason } = parse(z.object({ approve: z.boolean(), reason: z.string().trim().max(300).optional() }), req.body);
   const p = check(await db.from('profiles').select('reverify_proof_path').eq('id', id).maybeSingle()) as { reverify_proof_path: string | null } | null;

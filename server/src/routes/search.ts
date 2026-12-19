@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, publicPhotoUrl } from '../supabase.js';
-import { hasRole, optionalAuth } from '../middleware/auth.js';
+import { hasRole, optionalAuth, RECORDS } from '../middleware/auth.js';
 import { check } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { inTerm } from '../lib/terms.js';
@@ -14,7 +14,7 @@ searchRouter.get('/search', optionalAuth, async (req, res) => {
   const safe = q.replace(/[\\%_]/g, (c) => `\\${c}`);
   const pattern = `%${safe}%`;
   const viewer = req.auth?.profile ? req.auth.userId : null;
-  const residentsAllowed = !!req.auth?.profile && hasRole(req, 'barangay_admin');
+  const residentsAllowed = !!req.auth?.profile && hasRole(req, ...RECORDS);
   const orSafe = q.replace(/[%_,()\\]/g, ' ');
 
   const [posts, officials, feeds, residents] = await Promise.all([

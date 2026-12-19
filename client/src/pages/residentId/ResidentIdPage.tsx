@@ -567,7 +567,7 @@ function ApplicationForm({ settings, existing, guest, newProfile, track, onDone,
           <div className="space-y-4">
             <PhotoGuide />
             <div className="flex flex-wrap items-center gap-4">
-              <div className="grid h-[150px] w-[140px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-dashed border-[#c9d4da] bg-white">
+              <div className="grid h-[150px] w-[140px] shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-dashed border-[#c9dad2] bg-white">
                 {photo ? <img src={photo.url} alt={t('Your photo', 'Iyong litrato')} className="h-full w-full object-cover" /> : existing?.photo_url ? <img src={existing.photo_url} alt="" className="h-full w-full object-cover opacity-60" /> : <span className="px-2 text-center text-xs text-muted">{t('No photo yet', 'Wala pang litrato')}</span>}
               </div>
               <div className="min-w-0 flex-1 space-y-2">
@@ -833,28 +833,28 @@ function ScannerCamera({ mode, onQr, onPhoto, onClose }: { mode: CameraMode; onQ
 function SampleArt({ kind }: { kind: 'qr' | 'camera' | 'upload' }) {
   const card = (x: number, y: number, back = false) => (
     <g>
-      <rect x={x} y={y} width="96" height="61" rx="6" fill="#fff" stroke="#c9d4da" strokeWidth="1.5" />
-      <rect x={x} y={y} width="96" height="12" rx="6" fill="#1a455d" />
+      <rect x={x} y={y} width="96" height="61" rx="6" fill="#fff" stroke="#c9dad2" strokeWidth="1.5" />
+      <rect x={x} y={y} width="96" height="12" rx="6" fill="#185f3e" />
       {back ? (
         <>
-          <rect x={x + 8} y={y + 20} width="44" height="4" rx="2" fill="#dfe6ea" />
-          <rect x={x + 8} y={y + 29} width="36" height="4" rx="2" fill="#dfe6ea" />
-          <rect x={x + 8} y={y + 38} width="40" height="4" rx="2" fill="#dfe6ea" />
+          <rect x={x + 8} y={y + 20} width="44" height="4" rx="2" fill="#dfeae5" />
+          <rect x={x + 8} y={y + 29} width="36" height="4" rx="2" fill="#dfeae5" />
+          <rect x={x + 8} y={y + 38} width="40" height="4" rx="2" fill="#dfeae5" />
           <g transform={`translate(${x + 60} ${y + 18})`}>
-            <rect width="30" height="30" rx="2" fill="#fff" stroke="#152a3c" strokeWidth="1.2" />
-            {[[3, 3], [19, 3], [3, 19]].map(([a, b]) => <rect key={`${a}${b}`} x={a} y={b} width="8" height="8" fill="#152a3c" />)}
-            {[[14, 4], [15, 10], [21, 15], [14, 16], [18, 21], [24, 24], [13, 23], [25, 18]].map(([a, b]) => <rect key={`${a}-${b}`} x={a} y={b} width="3" height="3" fill="#152a3c" />)}
+            <rect width="30" height="30" rx="2" fill="#fff" stroke="#143d2a" strokeWidth="1.2" />
+            {[[3, 3], [19, 3], [3, 19]].map(([a, b]) => <rect key={`${a}${b}`} x={a} y={b} width="8" height="8" fill="#143d2a" />)}
+            {[[14, 4], [15, 10], [21, 15], [14, 16], [18, 21], [24, 24], [13, 23], [25, 18]].map(([a, b]) => <rect key={`${a}-${b}`} x={a} y={b} width="3" height="3" fill="#143d2a" />)}
           </g>
         </>
       ) : (
         <>
-          <rect x={x + 7} y={y + 18} width="22" height="28" rx="2" fill="#e8eef1" />
-          <circle cx={x + 18} cy={y + 28} r="5" fill="#9fb2bd" />
-          <path d={`M${x + 10} ${y + 44}a8 7 0 0 1 16 0`} fill="#9fb2bd" />
-          <rect x={x + 36} y={y + 20} width="50" height="5" rx="2.5" fill="#152a3c" />
-          <rect x={x + 36} y={y + 30} width="40" height="4" rx="2" fill="#dfe6ea" />
-          <rect x={x + 36} y={y + 38} width="46" height="4" rx="2" fill="#dfe6ea" />
-          <rect x={x + 36} y={y + 46} width="30" height="4" rx="2" fill="#dfe6ea" />
+          <rect x={x + 7} y={y + 18} width="22" height="28" rx="2" fill="#e8f1ed" />
+          <circle cx={x + 18} cy={y + 28} r="5" fill="#9ebeaf" />
+          <path d={`M${x + 10} ${y + 44}a8 7 0 0 1 16 0`} fill="#9ebeaf" />
+          <rect x={x + 36} y={y + 20} width="50" height="5" rx="2.5" fill="#143d2a" />
+          <rect x={x + 36} y={y + 30} width="40" height="4" rx="2" fill="#dfeae5" />
+          <rect x={x + 36} y={y + 38} width="46" height="4" rx="2" fill="#dfeae5" />
+          <rect x={x + 36} y={y + 46} width="30" height="4" rx="2" fill="#dfeae5" />
         </>
       )}
     </g>
@@ -868,9 +868,9 @@ function SampleArt({ kind }: { kind: 'qr' | 'camera' | 'upload' }) {
         <>
           {card(20, 14, true)}
           {corners(74, 26, 42, 42)}
-          <text x="140" y="38" fontSize="9" fill="#33505f" fontWeight="700">QR code</text>
-          <text x="140" y="50" fontSize="8" fill="#6b7f8a">usually on</text>
-          <text x="140" y="60" fontSize="8" fill="#6b7f8a">the back</text>
+          <text x="140" y="38" fontSize="9" fill="#32604b" fontWeight="700">QR code</text>
+          <text x="140" y="50" fontSize="8" fill="#6a8b7c">usually on</text>
+          <text x="140" y="60" fontSize="8" fill="#6a8b7c">the back</text>
         </>
       )}
       {kind === 'camera' && (
@@ -878,16 +878,16 @@ function SampleArt({ kind }: { kind: 'qr' | 'camera' | 'upload' }) {
           {card(14, 16)}
           {corners(8, 10, 108, 73)}
           {card(124, 16, true)}
-          <text x="62" y="9" fontSize="8" textAnchor="middle" fill="#6b7f8a">1 · front</text>
-          <text x="172" y="9" fontSize="8" textAnchor="middle" fill="#6b7f8a">2 · back</text>
+          <text x="62" y="9" fontSize="8" textAnchor="middle" fill="#6a8b7c">1 · front</text>
+          <text x="172" y="9" fontSize="8" textAnchor="middle" fill="#6a8b7c">2 · back</text>
         </>
       )}
       {kind === 'upload' && (
         <>
-          <rect x="18" y="8" width="88" height="76" rx="8" fill="#f1f4f5" stroke="#c9d4da" />
+          <rect x="18" y="8" width="88" height="76" rx="8" fill="#f1f5f3" stroke="#c9dad2" />
           {card(22, 16)}
-          <path d="M150 62V30m0 0-12 12m12-12 12 12" stroke="#1a455d" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="128" y="68" width="44" height="6" rx="3" fill="#1a455d" />
+          <path d="M150 62V30m0 0-12 12m12-12 12 12" stroke="#185f3e" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="128" y="68" width="44" height="6" rx="3" fill="#185f3e" />
         </>
       )}
     </svg>
@@ -995,7 +995,7 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
   /** A captured or chosen picture, with a button to replace it. */
   const slot = (label: string, file: File | null, take: () => void, choose?: (f: File | null) => void, optional = false) => (
     <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-2.5">
-      <span className="grid aspect-[1.586] w-24 shrink-0 place-items-center overflow-hidden rounded-lg border border-dashed border-[#c3cfd6] bg-canvas text-[0.65rem] font-bold text-muted">
+      <span className="grid aspect-[1.586] w-24 shrink-0 place-items-center overflow-hidden rounded-lg border border-dashed border-[#c3d6cd] bg-canvas text-[0.65rem] font-bold text-muted">
         {file ? <img src={URL.createObjectURL(file)} alt="" className="h-full w-full object-cover" /> : label.split(' ')[0]}
       </span>
       <span className="min-w-0 flex-1">
@@ -1046,7 +1046,7 @@ function ScanCard({ onFill }: { onFill: (f: ScannedFields, kind: IdKind) => void
               role="radio"
               aria-checked={on}
               onClick={() => { setMethod(m.key); reset(); }}
-              className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-2.5 text-center transition sm:flex-row sm:text-left ${on ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-[#c3cfd6]'}`}
+              className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-2.5 text-center transition sm:flex-row sm:text-left ${on ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-[#c3d6cd]'}`}
             >
               <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${on ? 'bg-brand text-white' : 'bg-canvas text-brand'}`}>
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>

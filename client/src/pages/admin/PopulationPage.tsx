@@ -40,7 +40,7 @@ type Stats = {
 // single-series bars use the site's brand ink. Values are always printed too.
 const MALE = '#257de0';
 const FEMALE = '#f47230';
-const BAR = '#193f59';
+const BAR = '#175b3b';
 
 const CIVIL_LABEL: Record<string, [string, string]> = {
   single: ['Single', 'Walang asawa'],

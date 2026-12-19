@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { canManageOffice, hasRole, requireAuth, requireProfile } from '../middleware/auth.js';
+import { canManageOffice, hasRole, requireAuth, requireProfile, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, forbidden, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { removeFiles, saveFile } from '../lib/files.js';
@@ -38,7 +38,7 @@ async function assertCanEdit(req: Request, type: OwnerType, id: string) {
   if (t.office) {
     if (!canManageOffice(req, row.office_id!)) throw forbidden('You can only add pictures to your own office\'s posts.');
   } else if (type === 'project') {
-    if (!hasRole(req, 'barangay_admin')) throw forbidden();
+    if (!hasRole(req, ...RECORDS)) throw forbidden();
   } else if (!isStaff(req)) throw forbidden();
 }
 

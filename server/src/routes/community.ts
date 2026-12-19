@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { canManageOffice, hasRole, optionalAuth, requireAuth, requireProfile, requireRole } from '../middleware/auth.js';
+import { canManageOffice, hasRole, optionalAuth, requireAuth, requireProfile, requireRole, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, notFound } from '../lib/errors.js';
 import { ageOn, todayIso } from '../lib/age.js';
 import { isoDate, parse } from '../lib/validate.js';
@@ -466,7 +466,7 @@ communityRouter.get('/ordinances', ordinances, async (req, res) => {
   res.json(rows.map(({ file_path, ...r }) => ({ ...r, file_url: publicUrl(file_path) })));
 });
 
-communityRouter.post('/manage/ordinances', ordinances, ...auth, requireRole('barangay_admin'), upload.single('file'), async (req, res) => {
+communityRouter.post('/manage/ordinances', ordinances, ...auth, requireRole(...RECORDS), upload.single('file'), async (req, res) => {
   const input = parse(
     z.object({ number: z.string().trim().min(1).max(40), title: z.string().trim().min(3).max(300), kind: z.enum(['ordinance', 'resolution', 'minutes']), date_approved: z.preprocess(blank, isoDate.optional()), summary: z.string().trim().max(2000).optional() }),
     req.body,
@@ -482,7 +482,7 @@ communityRouter.post('/manage/ordinances', ordinances, ...auth, requireRole('bar
   res.status(201).json(data);
 });
 
-communityRouter.delete('/manage/ordinances/:id', ordinances, ...auth, requireRole('barangay_admin'), async (req, res) => {
+communityRouter.delete('/manage/ordinances/:id', ordinances, ...auth, requireRole(...RECORDS), async (req, res) => {
   const { id } = parse(idParam, req.params);
   check(await db.from('ordinances').update({ deleted_at: new Date().toISOString() }).eq('id', id));
   await audit(req, 'ordinance.removed', { type: 'ordinance', id }, {});
@@ -564,14 +564,14 @@ async function projectDone(req: Request, id: string, title: string) {
   }
 }
 
-communityRouter.post('/manage/projects', projects, ...auth, requireRole('barangay_admin'), async (req, res) => {
+communityRouter.post('/manage/projects', projects, ...auth, requireRole(...RECORDS), async (req, res) => {
   const input = parse(projectSchema, req.body);
   const row = check(await db.from('projects').insert({ ...input, completed_at: input.status === 'done' ? new Date().toISOString() : null, created_by: req.auth!.userId }).select('id').single()) as { id: string };
   await audit(req, 'project.created', { type: 'project', id: row.id }, { title: input.title });
   res.status(201).json(row);
 });
 
-communityRouter.put('/manage/projects/:id', projects, ...auth, requireRole('barangay_admin'), async (req, res) => {
+communityRouter.put('/manage/projects/:id', projects, ...auth, requireRole(...RECORDS), async (req, res) => {
   const { id } = parse(idParam, req.params);
   const input = parse(projectSchema, req.body);
   const old = check(await db.from('projects').select('status').eq('id', id).maybeSingle()) as { status: string } | null;
@@ -583,7 +583,7 @@ communityRouter.put('/manage/projects/:id', projects, ...auth, requireRole('bara
   res.json({ ok: true });
 });
 
-communityRouter.post('/manage/projects/:id/updates', projects, ...auth, requireRole('barangay_admin'), upload.single('photo'), async (req, res) => {
+communityRouter.post('/manage/projects/:id/updates', projects, ...auth, requireRole(...RECORDS), upload.single('photo'), async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { note } = parse(z.object({ note: z.string().trim().min(1).max(2000) }), req.body);
   const stored = req.file ? await saveFile(PUBLIC, `projects/${id}`, req.file, { label: 'The photo' }) : null;
@@ -605,7 +605,7 @@ communityRouter.post('/manage/resident-reports/:id/project', projects, ...auth, 
 // Jobs and livelihood board (checked by an admin before it shows)
 // =====================================================================
 const jobs = requireFeature('jobs');
-const jobReviewer = (req: Request) => hasRole(req, 'barangay_admin', 'sk_admin');
+const jobReviewer = (req: Request) => hasRole(req, ...RECORDS, 'sk_admin');
 
 communityRouter.get('/jobs', jobs, ...auth, async (req, res) => {
   const rows = check(await db.from('job_posts').select('*').eq('status', 'approved').or(`deadline.is.null,deadline.gte.${todayIso()}`).order('created_at', { ascending: false }).limit(100)) as { id: string }[];

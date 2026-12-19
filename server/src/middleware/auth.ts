@@ -3,8 +3,20 @@ import { db } from '../supabase.js';
 import { check, forbidden, unauthorized } from '../lib/errors.js';
 import { todayIso } from '../lib/age.js';
 
-export type RoleName = 'super_admin' | 'barangay_admin' | 'sk_admin' | 'health_admin' | 'tanod_admin' | 'vawc_desk';
-export const ADMIN_ROLES: RoleName[] = ['super_admin', 'barangay_admin', 'sk_admin', 'health_admin', 'tanod_admin'];
+export type RoleName = 'super_admin' | 'barangay_admin' | 'secretary' | 'treasurer' | 'sk_admin' | 'health_admin' | 'tanod_admin' | 'vawc_desk';
+export const ADMIN_ROLES: RoleName[] = ['super_admin', 'barangay_admin', 'secretary', 'treasurer', 'sk_admin', 'health_admin', 'tanod_admin'];
+
+/**
+ * Who does what. barangay_admin is the Punong Barangay. The System
+ * Administrator (super_admin) does technical work only and passes no other
+ * check: it must be listed by name.
+ */
+/** Residents, IDs, verification, households, documents. */
+export const RECORDS: RoleName[] = ['barangay_admin', 'secretary'];
+/** Can look at fees, payments and funds. Only the Treasurer changes them. */
+export const MONEY_VIEW: RoleName[] = ['barangay_admin', 'treasurer'];
+/** Can send emergency alerts and run the calamity check-in. */
+export const EMERGENCY: RoleName[] = ['barangay_admin', 'tanod_admin'];
 
 export interface Profile {
   id: string;
@@ -69,9 +81,8 @@ export async function loadContext(userId: string, email: string, officeAccount =
   const roles = suspended || !profile ? [] : activeRoles.map((r) => r.roles!.name);
 
   let managedOfficeIds: string[] = [];
-  if (roles.includes('super_admin')) {
-    managedOfficeIds = (check(await db.from('offices').select('id')) as { id: string }[]).map((o) => o.id);
-  } else if (!suspended) {
+  // The System Administrator manages no office: technical work only.
+  if (!suspended) {
     managedOfficeIds = activeRoles.map((r) => r.roles!.office_id).filter((id): id is string => !!id);
   }
 
@@ -107,7 +118,7 @@ export function requireProfile(req: Request, _res: Response, next: NextFunction)
 
 export function hasRole(req: Request, ...roles: RoleName[]): boolean {
   const mine = req.auth?.roles ?? [];
-  return mine.includes('super_admin') || roles.some((r) => mine.includes(r));
+  return roles.some((r) => mine.includes(r));
 }
 
 /** Strict: only people who actually hold the role (no Super Admin pass). Used for the VAWC desk. */
@@ -115,7 +126,7 @@ export function holdsRole(req: Request, role: RoleName): boolean {
   return req.auth?.roles.includes(role) ?? false;
 }
 
-/** Allows the listed roles. The Super Admin always passes. */
+/** Allows only the listed roles. */
 export function requireRole(...roles: RoleName[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!hasRole(req, ...roles)) throw forbidden();

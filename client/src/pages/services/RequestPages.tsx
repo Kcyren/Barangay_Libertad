@@ -113,7 +113,7 @@ function ServicePicker({ types, keep, assisted }: { types: RequestTypeInfo[]; ke
         <input type="search" className="field-input max-w-md" placeholder="Search, for example: clearance, indigency, tent" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search services" />
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Service groups">
           {[{ name: '', icon: '', who: '' }, ...GROUPS].map((g) => (
-            <button key={g.name || 'all'} role="tab" aria-selected={group === g.name} onClick={() => setGroup(g.name)} className={`min-h-9 whitespace-nowrap rounded-full border px-3 text-xs font-bold transition ${group === g.name ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3c5463] hover:bg-brand-soft'}`}>
+            <button key={g.name || 'all'} role="tab" aria-selected={group === g.name} onClick={() => setGroup(g.name)} className={`min-h-9 whitespace-nowrap rounded-full border px-3 text-xs font-bold transition ${group === g.name ? 'border-brand bg-brand text-on-brand' : 'border-line bg-surface text-[#3b6451] hover:bg-brand-soft'}`}>
               {g.name ? `${g.icon} ${g.name}` : 'All services'}
             </button>
           ))}
@@ -133,7 +133,7 @@ function ServicePicker({ types, keep, assisted }: { types: RequestTypeInfo[]; ke
                   <Link to={t.link_to ?? `/services/request/${t.slug}${keep}`} className="card flex h-full flex-col hover:bg-brand-soft">
                     <p className="font-semibold">{t.name}</p>
                     {t.description && <p className="mt-1 text-sm text-muted">{t.description}</p>}
-                    <p className="mt-auto pt-2 text-xs font-semibold text-[#3c5463]">
+                    <p className="mt-auto pt-2 text-xs font-semibold text-[#3b6451]">
                       {t.link_to ? 'Opens its own page →' : <>{t.fee > 0 ? `Fee: ${peso(t.fee)}` : 'Free'}{t.requires_pickup ? ' · Pick up at the hall' : ''}{t.is_private ? ' · 🔒 Private' : ''}</>}
                     </p>
                   </Link>

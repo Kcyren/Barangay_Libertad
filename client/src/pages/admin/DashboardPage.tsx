@@ -38,6 +38,7 @@ export function DashboardPage() {
 
   const groups = useOfficeGroups();
   const { t } = useLang();
+  const waiting = groups.flatMap((g) => g.tools).filter((x, i, all) => (badges[x.to] ?? 0) > 0 && all.findIndex((y) => y.to === x.to) === i);
 
   const todo = counts
     ? ([
@@ -64,7 +65,23 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title={t('Office dashboard', 'Dashboard ng opisina')} subtitle={me?.profile?.full_name ? t(`Signed in as ${me.profile.full_name}`, `Naka-sign in bilang ${me.profile.full_name}`) : undefined} />
+      <PageHeader title={t('Dashboard', 'Pangunahing pahina')} subtitle={me?.profile?.full_name ? t(`Signed in as ${me.profile.full_name}`, `Naka-sign in bilang ${me.profile.full_name}`) : undefined} />
+      {waiting.length > 0 && (
+        <section aria-labelledby="attention" className="rounded-2xl border border-[#e4d3ad] bg-[#faf4e6] p-4">
+          <h2 id="attention" className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-[#7a5b1e]">
+            {t('Needs your attention', 'Kailangan ng iyong aksyon')} · {waiting.reduce((n, x) => n + (badges[x.to] ?? 0), 0)}
+          </h2>
+          <div className="flex flex-wrap gap-2.5">
+            {waiting.map((x) => (
+              <Link key={x.to} to={x.to} className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface px-3.5 text-sm font-semibold shadow-sm hover:bg-brand-soft">
+                <Icon name={x.icon} className="h-[18px] w-[18px] text-brand" />
+                {x.label}
+                <span className="min-w-6 rounded-full bg-[#7a1f2b] px-1.5 text-center text-xs font-bold leading-6 text-white">{badgeText(badges[x.to]!)}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       {error && <Alert tone="danger">{error}</Alert>}
       {!counts && !error && <Spinner />}
       {counts && (

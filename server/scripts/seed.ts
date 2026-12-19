@@ -61,6 +61,8 @@ const account = (a: Omit<SeedAccount, 'email'>): SeedAccount => ({ ...a, email: 
 const ACCOUNTS: SeedAccount[] = [
   account({ key: 'super', tag: 'admin', old: ['superadmin'], full_name: 'System Administrator', birthdate: '1990-01-15', sex: 'female', status: 'verified', roles: ['super_admin'] }),
   account({ key: 'brgy', tag: 'punongbarangay', old: ['brgyadmin'], full_name: 'Punong Barangay', birthdate: '1975-04-02', sex: 'male', status: 'verified', roles: ['barangay_admin'], office: { slug: 'barangay', position: 'Punong Barangay' } }),
+  account({ key: 'secretary', tag: 'secretary', full_name: 'Barangay Secretary', birthdate: '1988-07-19', sex: 'female', status: 'verified', roles: ['secretary'], office: { slug: 'barangay', position: 'Barangay Secretary' } }),
+  account({ key: 'treasurer', tag: 'treasurer', full_name: 'Barangay Treasurer', birthdate: '1984-01-25', sex: 'male', status: 'verified', roles: ['treasurer'], office: { slug: 'barangay', position: 'Barangay Treasurer' } }),
   account({ key: 'sk', tag: 'skchair', old: ['skadmin'], full_name: 'SK Chairperson', birthdate: '2003-08-21', sex: 'female', status: 'verified', roles: ['sk_admin'], office: { slug: 'sk', position: 'SK Chairperson' } }),
   account({ key: 'health', tag: 'midwife', old: ['healthadmin'], full_name: 'Barangay Midwife', birthdate: '1985-11-30', sex: 'female', status: 'verified', roles: ['health_admin'], office: { slug: 'health', position: 'Midwife' } }),
   account({ key: 'tanod', tag: 'chieftanod', old: ['tanod'], full_name: 'Chief Tanod', birthdate: '1980-06-10', sex: 'male', status: 'verified', roles: ['tanod_admin'], office: { slug: 'tanod', position: 'Chief Tanod' } }),
