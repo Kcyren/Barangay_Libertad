@@ -226,11 +226,13 @@ const lfWords = (s: string) =>
   new Set(
     s
       .toLowerCase()
+      // "Purok 3" is one place; "purok" alone says nothing.
+      .replace(/\bpurok\s*(\d+)/g, 'purok$1')
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')
       .split(/[^a-z0-9]+/)
-      .filter((w) => w.length > 2 && !LF_STOP.has(w))
-      .map((w) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)),
+      .filter((w) => w.length > 2 && w !== 'purok' && !LF_STOP.has(w))
+      .map((w) => LF_SAME[w] ?? (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w)),
   );
 function lfScore(a: LostFound, b: LostFound) {
   if (a.kind === b.kind) return 0;
