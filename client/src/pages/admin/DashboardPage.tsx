@@ -5,6 +5,7 @@ import { api, errorMessage } from '../../lib/api';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
 import { Icon } from '../../components/Layout';
 import { useOfficeGroups } from '../../lib/officeTools';
+import { badgeText, useBadges } from '../../lib/badges';
 import { useLang } from '../../lib/i18n';
 
 type Counts = Partial<Record<
@@ -26,6 +27,7 @@ type Counts = Partial<Record<
 >>;
 
 export function DashboardPage() {
+  const badges = useBadges();
   const { me } = useAuth();
   const [counts, setCounts] = useState<Counts | null>(null);
   const [error, setError] = useState('');
@@ -97,7 +99,8 @@ export function DashboardPage() {
             <p className="mb-3 text-sm text-muted">{g.sub}</p>
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
               {tools.map((tool) => (
-                <Link key={tool.to} to={tool.to} className="card flex flex-col items-start gap-2 p-3 hover:bg-brand-soft sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+                <Link key={tool.to} to={tool.to} className="card relative flex flex-col items-start gap-2 p-3 hover:bg-brand-soft sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+                  {(badges[tool.to] ?? 0) > 0 && <span className="absolute right-2 top-2 min-w-5 rounded-full bg-danger px-1.5 text-center text-[0.7rem] font-bold leading-5 text-white" aria-label={`${badges[tool.to]} waiting`}>{badgeText(badges[tool.to]!)}</span>}
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={tool.icon} className="h-5 w-5" /></span>
                   <span className="min-w-0 w-full">
                     <strong className="block text-[0.8rem] leading-tight sm:truncate sm:text-sm">{tool.label}</strong>

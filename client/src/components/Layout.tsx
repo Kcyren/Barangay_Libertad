@@ -6,6 +6,7 @@ import { NotificationBell } from './NotificationBell';
 import { EmergencyBanner } from './EmergencyBanner';
 import { OfflineBanner } from './OfflineBanner';
 import { useOfficeGroups } from '../lib/officeTools';
+import { badgeText, useBadges } from '../lib/badges';
 import { inAppBrowser, platform, promptInstall, useInstall } from '../lib/install';
 
 // Line icons from the Barangay Libertad UI design.
@@ -438,6 +439,7 @@ function InstallBanner() {
 /** Office tools in the sidebar, in the same groups as the dashboard. Each group folds; the one holding the open page starts open. */
 function OfficeGroupsNav({ onNavigate }: { onNavigate: () => void }) {
   const groups = useOfficeGroups();
+  const badges = useBadges();
   const { pathname } = useLocation();
   const current = groups.find((g) => g.tools.some((x) => pathname === x.to || pathname.startsWith(x.to + '/')))?.key ?? null;
   const [open, setOpen] = useState<Set<string>>(() => new Set(current ? [current] : []));
@@ -458,6 +460,7 @@ function OfficeGroupsNav({ onNavigate }: { onNavigate: () => void }) {
             >
               <Icon name={g.icon} className="h-[17px] w-[17px]" />
               <span className="flex-1">{g.title}</span>
+              {!isOpen && (() => { const n = g.tools.reduce((sum, x) => sum + (badges[x.to] ?? 0), 0); return n > 0 ? <span className="min-w-5 rounded-full bg-danger px-1.5 text-center text-[0.68rem] font-bold leading-5 text-white" aria-label={`${n} waiting`}>{badgeText(n)}</span> : null; })()}
               <svg viewBox="0 0 24 24" className={`h-4 w-4 transition ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
             </button>
             {isOpen && (
@@ -472,7 +475,10 @@ function OfficeGroupsNav({ onNavigate }: { onNavigate: () => void }) {
                   >
                     {({ isActive }) => (
                       <>
-                        <span className="block">{x.label}</span>
+                        <span className="flex items-center justify-between gap-2">
+                          <span>{x.label}</span>
+                          {(badges[x.to] ?? 0) > 0 && <span className="min-w-5 rounded-full bg-danger px-1.5 text-center text-[0.68rem] font-bold leading-5 text-white" aria-label={`${badges[x.to]} waiting`}>{badgeText(badges[x.to]!)}</span>}
+                        </span>
                         <span className={`block text-[0.68rem] font-normal leading-snug ${isActive ? 'text-[#4b6475]' : 'text-[#7f97a6]'}`}>{x.sub}</span>
                       </>
                     )}
