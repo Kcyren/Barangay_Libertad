@@ -344,7 +344,7 @@ function TopNav() {
 
   return (
     <nav ref={navRef} aria-label={t('Main menu', 'Pangunahing menu')} className="hidden border-t border-[#e3ece8] lg:block">
-      <div className="nav-row mx-auto flex max-w-[1600px] flex-wrap items-center gap-0.5 px-6 py-2 lg:px-9">
+      <div className="nav-row mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-0.5 px-6 py-2 lg:px-9">
         {isOffice ? (
           <>
             {link('/admin', 'grid', t('Dashboard', 'Pangunahing pahina'), true)}
