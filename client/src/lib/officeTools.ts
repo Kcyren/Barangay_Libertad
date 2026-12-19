@@ -46,6 +46,7 @@ export function useOfficeGroups(): OfficeGroup[] {
         tool(brgy, '/admin/request-types', 'Request types and fees', 'Uri ng hiling at bayad', 'Set the papers people can ask for and their fees', 'Itakda ang puwedeng hilingin at ang bayad', 'settings'),
         tool(brgy, '/admin/pickup-slots', 'Pickup slots', 'Oras ng pagkuha', 'Days and times people can claim papers', 'Araw at oras ng pagkuha ng papeles', 'grid'),
         tool(brgy, '/admin/feedback', 'Service feedback', 'Puna sa serbisyo', 'What residents said about our service', 'Sinabi ng residente tungkol sa serbisyo', 'heart'),
+        tool(hasRole('barangay_admin', 'health_admin'), '/admin/medicines', 'Medicine stock', 'Stock ng gamot', 'Health center medicines, requests and warnings', 'Gamot sa health center, hiling at babala', 'heart'),
       ],
     },
     {

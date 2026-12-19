@@ -72,6 +72,8 @@ const OrdinancesPage = lazy(() => freshImport(() => import('./pages/community/Co
 const CommunityAdminPage = lazy(() => freshImport(() => import('./pages/admin/CommunityAdminPages').then((m) => ({ default: m.CommunityAdminPage }))));
 const FeaturesPage = lazy(() => freshImport(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.FeaturesPage }))));
 const HouseholdsPage = lazy(() => freshImport(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.HouseholdsPage }))));
+const MedicinesPage = lazy(() => freshImport(() => import('./pages/health/MedicinePages').then((m) => ({ default: m.MedicinesPage }))));
+const MedicineStockPage = lazy(() => freshImport(() => import('./pages/health/MedicinePages').then((m) => ({ default: m.MedicineStockPage }))));
 const PetsAdminPage = lazy(() => freshImport(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PetsAdminPage }))));
 const FeedbackPage = lazy(() => freshImport(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.FeedbackPage }))));
 const PickupSlotsPage = lazy(() => freshImport(() => import('./pages/admin/ExtrasAdminPages').then((m) => ({ default: m.PickupSlotsPage }))));
@@ -132,6 +134,7 @@ export function App() {
             <Route path="community" element={<CommunityPage />} />
             <Route path="community/events" element={<EventsPage />} />
             <Route path="community/health" element={<HealthPage />} />
+            <Route path="health/medicines" element={<MedicinesPage />} />
             <Route path="community/polls" element={<RequireAuth><PollsPage /></RequireAuth>} />
             <Route path="community/volunteer" element={<RequireAuth><VolunteersPage /></RequireAuth>} />
             <Route path="community/jobs" element={<RequireAuth><JobsPage /></RequireAuth>} />
@@ -179,6 +182,7 @@ export function App() {
             <Route path="admin/community" element={<RequireAuth><RequireAnyAdmin><CommunityAdminPage /></RequireAnyAdmin></RequireAuth>} />
             <Route path="admin/features" element={<RequireAuth><RequireRole roles={['super_admin']}><FeaturesPage /></RequireRole></RequireAuth>} />
             <Route path="admin/households" element={<RequireAuth><RequireRole roles={['barangay_admin']}><HouseholdsPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/medicines" element={<RequireAuth><RequireRole roles={['barangay_admin', 'health_admin']}><MedicineStockPage /></RequireRole></RequireAuth>} />
             <Route path="admin/pets" element={<RequireAuth><RequireRole roles={['barangay_admin', 'health_admin']}><PetsAdminPage /></RequireRole></RequireAuth>} />
             <Route path="admin/feedback" element={<RequireAuth><RequireRole roles={['barangay_admin']}><FeedbackPage /></RequireRole></RequireAuth>} />
             <Route path="admin/pickup-slots" element={<RequireAuth><RequireRole roles={['barangay_admin']}><PickupSlotsPage /></RequireRole></RequireAuth>} />

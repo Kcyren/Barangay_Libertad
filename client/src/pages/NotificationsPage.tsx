@@ -14,6 +14,8 @@ function linkFor(n: NotificationItem): string | null {
   if (n.type === 'program') return `/programs/${n.reference_id}`;
   if (n.type === 'report') return `/reports/${n.reference_id}`;
   if (n.type === 'verification') return '/';
+  if (n.type === 'stock') return '/admin/medicines';
+  if (n.type === 'medicine') return '/health/medicines';
   return null;
 }
 

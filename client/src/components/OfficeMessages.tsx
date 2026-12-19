@@ -3,7 +3,7 @@ import { api, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/age';
 import { useLang } from '../lib/i18n';
 
-export type MessageItem = 'request' | 'resident_id' | 'verification' | 'registration';
+export type MessageItem = 'request' | 'resident_id' | 'verification' | 'registration' | 'medicine';
 type Msg = { id: string; body: string; created_at: string; sender?: string | null };
 
 /** Ready-made messages staff can tap, then edit. */

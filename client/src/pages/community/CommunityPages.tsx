@@ -27,6 +27,7 @@ function useLoad<T>(path: string | null) {
 const TILES = [
   { key: 'events', to: '/community/events', title: 'Events calendar', text: 'Assemblies, leagues, clean-up drives, vaccination days.' },
   { key: 'health', to: '/community/health', title: 'Health center', text: 'Weekly schedule and check-up appointments.' },
+  { key: 'health', to: '/health/medicines', title: 'Medicines available', text: 'Which medicines the health center has, who they are for, and how they are used.' },
   { key: 'polls', to: '/community/polls', title: 'Polls', text: 'Have your say in SK consultations and community polls.' },
   { key: 'volunteers', to: '/community/volunteer', title: 'Volunteer', text: 'Clean-ups, relief packing, SK events.' },
   { key: 'jobs', to: '/community/jobs', title: 'Jobs and livelihood', text: 'Openings and trainings checked by the barangay.' },
@@ -126,7 +127,7 @@ export function HealthPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Health center" />
+      <PageHeader title="Health center" actions={<Link to="/health/medicines" className="btn-secondary">Medicines available</Link>} />
       <section className="card">
         <h2 className="mb-2 text-lg font-semibold">Weekly schedule</h2>
         {!sched.data ? <Spinner /> : sched.data.length === 0 ? <p className="text-muted">No schedule posted yet.</p> : (

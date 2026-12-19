@@ -13,7 +13,7 @@ import { audit, notify } from '../lib/audit.js';
  */
 export const messagesRouter = Router();
 
-const itemType = z.enum(['request', 'resident_id', 'verification', 'registration']);
+const itemType = z.enum(['request', 'resident_id', 'verification', 'registration', 'medicine']);
 type ItemType = z.infer<typeof itemType>;
 const ref = z.object({ type: itemType, id: z.uuid() });
 
@@ -37,6 +37,11 @@ async function load(req: Request, type: ItemType, id: string): Promise<{ owner: 
     const r = check(await db.from('verification_requests').select('user_id').eq('id', id).maybeSingle()) as { user_id: string } | null;
     if (!r) throw notFound('Not found.');
     return { owner: r.user_id, canWrite: hasRole(req, 'barangay_admin'), notifyType: 'verification', refId: id, label: 'your account' };
+  }
+  if (type === 'medicine') {
+    const r = check(await db.from('medicine_requests').select('user_id, patient_name').eq('id', id).maybeSingle()) as { user_id: string; patient_name: string } | null;
+    if (!r) throw notFound('Request not found.');
+    return { owner: r.user_id, canWrite: hasRole(req, 'health_admin', 'barangay_admin'), notifyType: 'medicine', refId: id, label: `your medicine request for ${r.patient_name}` };
   }
   const r = check(await db.from('program_registrations').select('user_id, program_id, programs(office_id, title)').eq('id', id).maybeSingle()) as
     | { user_id: string; program_id: string; programs: { office_id: string; title: string } | null }
