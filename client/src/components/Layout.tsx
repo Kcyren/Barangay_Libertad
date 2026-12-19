@@ -362,8 +362,11 @@ function TopNav() {
             {link('/transparency', 'grid', t('Transparency', 'Transparency'))}
             {link('/community', 'leaf', t('Community', 'Komunidad'))}
             {link('/health/medicines', 'heart', t('Medicines', 'Mga gamot'))}
-            {menu({ ...publicMore, items: [...(me?.profile ? [{ to: '/chats', icon: 'chat', label: t('Community chats', 'Mga chat'), sub: t('Group chats for your purok and groups', 'Mga group chat ng purok at grupo') }, { to: '/contact', icon: 'inbox', label: t('My messages', 'Aking mga mensahe'), sub: t('Messages with the barangay office', 'Mensahe sa opisina ng barangay') }] : []), ...publicMore.items
-.filter((x) => !['/transparency', '/community', '/health/medicines'].includes(x.to))] })}
+            {me?.profile ? (
+              menu({ ...publicMore, items: [...([{ to: '/chats', icon: 'chat', label: t('Community chats', 'Mga chat'), sub: t('Group chats for your purok and groups', 'Mga group chat ng purok at grupo') }, { to: '/contact', icon: 'inbox', label: t('My messages', 'Aking mga mensahe'), sub: t('Messages with the barangay office', 'Mensahe sa opisina ng barangay') }] as typeof publicMore.items), ...publicMore.items.filter((x) => !['/transparency', '/community', '/health/medicines'].includes(x.to))] })
+            ) : (
+              <NavLink to="/help" className={({ isActive }) => `nav-pill flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-[0.85rem] font-semibold ${isActive ? 'border-danger bg-danger text-white' : 'border-danger/30 text-danger hover:bg-danger-soft'}`}><Icon name="flag" className="h-[17px] w-[17px]" />{t('Get help now', 'Humingi ng tulong')}</NavLink>
+            )}
             {isAdmin && (
               <>
                 <span aria-hidden className="mx-1 h-6 w-px bg-line" />
@@ -507,7 +510,7 @@ export function Layout() {
               {s?.office_hotline && <p className="text-[0.85rem] text-[#d6e6dc]">Hotline: {s.office_hotline}</p>}
             </div>
             {[
-              { h: 'Portal', items: [['/', t('Home', 'Simula')], ['/officials', t('Officials directory', 'Talaan ng mga opisyal')], ['/transparency', t('Transparency board', 'Badyet at mga rekord')], ['/community', t('Community', 'Komunidad')]] },
+              { h: 'Portal', items: [['/', t('Home', 'Simula')], ['/officials', t('Officials directory', 'Talaan ng mga opisyal')], ['/transparency', t('Transparency board', 'Badyet at mga rekord')], ['/community', t('Community', 'Komunidad')], ['/about', t('About the barangay', 'Tungkol sa barangay')]] },
               { h: t('Services', 'Mga serbisyo'), items: [['/services', t('Document requests', 'Mga hiling na dokumento')], ['/reports/new', t('Resident reports', 'Mga ulat ng residente')], ['/programs', t('Programs & distributions', 'Mga programa at ayuda')], ['/services#fees', t('Fees: paid and free', 'Bayarin at libre')]] },
               { h: t('Help & privacy', 'Tulong at privacy'), items: [['/help-center', t('Help center', 'Sentro ng tulong')], ['/help', t('Get help now', 'Humingi ng tulong')], ['/privacy', t('Privacy notice (RA 10173)', 'Abiso sa privacy (RA 10173)')], ['/rules', t('Community rules', 'Mga patakaran')]] },
             ].map((col) => (
