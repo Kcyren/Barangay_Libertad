@@ -63,6 +63,7 @@ type DocRequest = {
   exemption_status: 'none' | 'claimed' | 'approved' | 'rejected';
   fee_shown: number | null;
   fee_charged: number | null;
+  paid_at?: string | null;
   or_number: string | null;
   review_note: string | null;
   internal_note: string | null;
@@ -179,6 +180,7 @@ async function present(req: Request, rows: DocRequest[], opts: { staff?: boolean
       fee: r.fee_charged ?? r.fee_shown,
       fee_locked: r.fee_charged !== null,
       or_number: r.or_number,
+      paid_at: r.paid_at ?? null,
       review_note: r.review_note,
       change_fields: r.change_fields ?? [],
       issued_date: r.issued_date,
@@ -641,7 +643,7 @@ requestsRouter.post('/manage/requests/:id/release', async (req, res) => {
   const { r, type, staff } = await loadRequestFor(req, id);
   if (!staff) throw forbidden();
   if (r.status !== 'ready') throw conflict('Only documents that are ready for pickup can be released.');
-  if (Number(r.fee_charged ?? 0) > 0 && !input.or_number) throw badRequest('Enter the official receipt number for the fee.');
+  if (Number(r.fee_charged ?? 0) > 0 && !input.or_number && !r.paid_at) throw badRequest('Enter the official receipt number for the fee.');
   const now = new Date().toISOString();
   check(
     await db.from('release_checklists').upsert({
@@ -655,12 +657,31 @@ requestsRouter.post('/manage/requests/:id/release', async (req, res) => {
     }),
   );
   const updated = check(
-    await db.from('document_requests').update({ status: 'released', released_at: now, released_by: req.auth!.userId, or_number: input.or_number || null }).eq('id', id).eq('status', 'ready').select('*').single(),
+    await db.from('document_requests').update({ status: 'released', released_at: now, released_by: req.auth!.userId, or_number: input.or_number || r.or_number || null, ...(r.paid_at ? {} : { paid_at: Number(r.fee_charged ?? 0) > 0 ? now : null, paid_by: Number(r.fee_charged ?? 0) > 0 ? req.auth!.userId : null }) }).eq('id', id).eq('status', 'ready').select('*').single(),
   ) as DocRequest;
   await event(id, req.auth!.userId, 'ready', 'released', null);
   await recordServiceFee(updated, type.name, req.auth!.userId);
   await tellResident(updated, type, 'released', updated.valid_until ? `Valid until ${updated.valid_until}.` : '');
   await audit(req, 'request.released', { type: 'document_request', id }, { checklist: input, request_number: r.request_number });
+  res.json({ ok: true });
+});
+
+/** Pay at the hall: the Secretary (or the Treasurer) takes the money, writes the OR number and marks it paid. */
+requestsRouter.post('/manage/requests/:id/paid', async (req, res) => {
+  const { id } = parse(z.object({ id: z.uuid() }), req.params);
+  const { or_number } = parse(z.object({ or_number: z.string().trim().min(1, 'Enter the official receipt (OR) number.').max(40) }), req.body);
+  const r = check(await db.from('document_requests').select('*').eq('id', id).maybeSingle()) as DocRequest | null;
+  if (!r) throw notFound('Request not found.');
+  const type = (await loadTypes()).find((t) => t.id === r.request_type_id)!;
+  if (!canHandle(req, type) && !hasRole(req, 'treasurer')) throw forbidden();
+  if (!(Number(r.fee_charged ?? r.fee_shown ?? 0) > 0)) throw badRequest('This request has no fee.');
+  if (r.paid_at) throw conflict('This request is already marked paid.');
+  if (!['approved', 'ready'].includes(r.status)) throw conflict('Mark it paid after it is approved.');
+  const now = new Date().toISOString();
+  const updated = check(await db.from('document_requests').update({ paid_at: now, paid_by: req.auth!.userId, or_number }).eq('id', id).select('*').single()) as DocRequest;
+  await event(id, req.auth!.userId, null, null, `Paid at the hall. OR ${or_number}.`, true);
+  await recordServiceFee({ ...updated, released_at: now }, type.name, req.auth!.userId);
+  await audit(req, 'request.paid', { type: 'document_request', id }, { or_number, request_number: r.request_number });
   res.json({ ok: true });
 });
 

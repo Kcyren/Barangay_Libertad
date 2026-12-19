@@ -1,7 +1,7 @@
 // Small service worker: lets residents install the app and opens the last
 // loaded screens on a weak signal. API calls and Supabase are never cached,
 // so private data never sits in the cache.
-const CACHE = 'brgy-shell-v5';
+const CACHE = 'brgy-shell-v6';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/favicon.svg', '/manifest.webmanifest'])));
@@ -35,4 +35,36 @@ self.addEventListener('fetch', (event) => {
       })),
     );
   }
+});
+
+// Phone notifications sent by the barangay (only a title and a short line).
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Barangay Libertad', body: event.data ? event.data.text() : '' }; }
+  const emergency = data.tag === 'emergency';
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'Barangay Libertad', {
+      body: data.body || '',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: data.tag,
+      renotify: !!data.tag,
+      requireInteraction: emergency,
+      vibrate: emergency ? [400, 200, 400, 200, 800] : [150],
+      data: { url: data.url || '/notifications' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ('focus' in c) { c.navigate(url); return c.focus(); }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

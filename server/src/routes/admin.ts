@@ -8,6 +8,7 @@ import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit, notify } from '../lib/audit.js';
 import { residentFromProfile } from '../lib/residents.js';
 import { emailUsers } from '../lib/mailer.js';
+import { temporaryPassword } from './residentIds.js';
 
 export const adminRouter = Router();
 adminRouter.use('/admin', requireAuth, requireProfile);
@@ -634,4 +635,111 @@ adminRouter.put('/admin/settings/services', superAdmin, async (req, res) => {
   check(await db.from('barangay_settings').update(input).eq('id', 1));
   await audit(req, 'settings.services_updated', { type: 'barangay_settings', id: '1' }, input);
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// System Administrator: make accounts (one at a time or many from a list) and reset passwords.
+// Resident accounts get only a sign-in: the person fills in their details at first sign-in
+// and the Secretary verifies them, so the System Administrator never sees residents' records.
+// ---------------------------------------------------------------------------
+
+const STAFF_ROLES = ['barangay_admin', 'secretary', 'treasurer', 'sk_admin', 'health_admin', 'tanod_admin', 'vawc_desk', 'super_admin'] as const;
+const newAccount = z.object({
+  full_name: z.string().trim().min(2, 'Enter the name').max(120),
+  email: z.email('Enter a valid email').transform((v) => v.trim().toLowerCase()),
+  kind: z.enum(['resident', 'staff']),
+  roles: z.array(z.enum(STAFF_ROLES)).max(STAFF_ROLES.length).default([]),
+});
+type NewAccount = z.infer<typeof newAccount>;
+
+async function makeAccount(req: Parameters<typeof audit>[0], a: NewAccount): Promise<{ email: string; full_name: string; password: string }> {
+  if (a.kind === 'staff' && !a.roles.length) throw badRequest(`${a.full_name}: pick at least one role for a staff account.`);
+  const password = temporaryPassword();
+  const created = await db.auth.admin.createUser({
+    email: a.email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: a.full_name, via: 'system_admin' },
+    app_metadata: a.kind === 'staff' ? { office_account: true } : {},
+  });
+  if (created.error || !created.data.user) {
+    const m = created.error?.message ?? 'could not be made';
+    throw m.toLowerCase().includes('already') ? conflict(`${a.email} is already used by another account.`) : badRequest(`${a.email}: ${m}`);
+  }
+  const userId = created.data.user.id;
+  if (a.kind === 'staff') {
+    // Office logins are not residents: no personal details and not counted in the population.
+    const { error } = await db.from('profiles').insert({
+      id: userId, email: a.email, full_name: a.full_name, birthdate: '1990-01-01', sex: null, purok_id: null, phone: null,
+      address: 'Barangay Hall', status: 'verified', verified_at: new Date().toISOString(),
+    });
+    if (error) {
+      await db.auth.admin.deleteUser(userId);
+      throw badRequest(`${a.email}: ${error.message}`);
+    }
+    await db.from('user_preferences').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
+    await setRoles(req, userId, a.roles);
+  }
+  await audit(req, 'account.created', { type: 'user', id: userId }, { kind: a.kind, roles: a.roles, email: a.email });
+  return { email: a.email, full_name: a.full_name, password };
+}
+
+adminRouter.post('/admin/accounts', superAdmin, async (req, res) => {
+  const a = parse(newAccount, req.body);
+  res.status(201).json(await makeAccount(req, a));
+});
+
+/** Many accounts at once, for example from a spreadsheet. Each row succeeds or fails on its own. */
+adminRouter.post('/admin/accounts/bulk', superAdmin, async (req, res) => {
+  const { rows } = parse(z.object({ rows: z.array(z.unknown()).min(1).max(200) }), req.body);
+  const results: { row: number; email: string; full_name: string; password?: string; error?: string }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const p = newAccount.safeParse(rows[i]);
+    const raw = rows[i] as { email?: string; full_name?: string };
+    if (!p.success) {
+      results.push({ row: i + 1, email: String(raw?.email ?? ''), full_name: String(raw?.full_name ?? ''), error: p.error.issues[0]?.message ?? 'Check this row' });
+      continue;
+    }
+    try {
+      results.push({ row: i + 1, ...(await makeAccount(req, p.data)) });
+    } catch (e) {
+      results.push({ row: i + 1, email: p.data.email, full_name: p.data.full_name, error: e instanceof Error ? e.message : 'Could not be made' });
+    }
+  }
+  res.json({ results });
+});
+
+/** New temporary password for an account found by its sign-in email. Shown once. */
+adminRouter.post('/admin/accounts/reset-password', superAdmin, async (req, res) => {
+  const { email } = parse(z.object({ email: z.email('Enter a valid email').transform((v) => v.trim().toLowerCase()) }), req.body);
+  let userId = (check(await db.from('profiles').select('id').ilike('email', email).maybeSingle()) as { id: string } | null)?.id ?? null;
+  if (!userId) {
+    for (let page = 1; page <= 20 && !userId; page++) {
+      const { data } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+      userId = data.users.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+      if (data.users.length < 1000) break;
+    }
+  }
+  if (!userId) throw notFound('No account uses this email.');
+  if (userId === req.auth!.userId) throw badRequest('Change your own password in My account.');
+  const password = temporaryPassword();
+  const { error } = await db.auth.admin.updateUserById(userId, { password });
+  if (error) throw badRequest(error.message);
+  await audit(req, 'account.password_reset', { type: 'user', id: userId }, { email });
+  await notify(userId, 'account', 'Your password was reset', 'The System Administrator gave you a new temporary password. Change it in My account after you sign in.', null);
+  res.json({ email, password });
+});
+
+/** Session history: who signed in, when and on what device. For checking misuse. */
+adminRouter.get('/admin/sessions', superAdmin, async (_req, res) => {
+  const { data, error } = await db.from('login_sessions').select('user_id, device, ip, created_at, profiles:user_id(full_name, email)').order('created_at', { ascending: false }).limit(300);
+  if (error) {
+    // The embed needs a profiles relation; fall back to names looked up separately.
+    const rows = check(await db.from('login_sessions').select('user_id, device, ip, created_at').order('created_at', { ascending: false }).limit(300)) as { user_id: string; device: string; ip: string; created_at: string }[];
+    const ids = [...new Set(rows.map((r) => r.user_id))];
+    const people = ids.length ? (check(await db.from('profiles').select('id, full_name, email').in('id', ids)) as { id: string; full_name: string; email: string }[]) : [];
+    res.json(rows.map((r) => ({ ...r, profiles: people.find((p) => p.id === r.user_id) ?? null })));
+    return;
+  }
+  res.json(data);
 });

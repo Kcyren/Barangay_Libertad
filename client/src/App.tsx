@@ -89,6 +89,9 @@ const ResidentIdPage = lazy(() => freshImport(() => import('./pages/residentId/R
 const ResidentIdAdminPage = lazy(() => freshImport(() => import('./pages/residentId/ResidentIdAdminPage').then((m) => ({ default: m.ResidentIdAdminPage }))));
 const PopulationPage = lazy(() => freshImport(() => import('./pages/admin/PopulationPage').then((m) => ({ default: m.PopulationPage }))));
 const DutiesPage = lazy(() => freshImport(() => import('./pages/admin/DutiesPage').then((m) => ({ default: m.DutiesPage }))));
+const SettlementsPage = lazy(() => freshImport(() => import('./pages/admin/SettlementsPage').then((m) => ({ default: m.SettlementsPage }))));
+const AccountsAdminPage = lazy(() => freshImport(() => import('./pages/admin/AccountsAdminPage').then((m) => ({ default: m.AccountsAdminPage }))));
+const OverviewPage = lazy(() => freshImport(() => import('./pages/admin/OverviewPage').then((m) => ({ default: m.OverviewPage }))));
 const TeamPage = lazy(() => freshImport(() => import('./pages/admin/TeamPage').then((m) => ({ default: m.TeamPage }))));
 const FundsAdminPage = lazy(() => freshImport(() => import('./pages/funds/FundsPages').then((m) => ({ default: m.FundsAdminPage }))));
 const StatsPage = lazy(() => freshImport(() => import('./pages/admin/ServiceAdminPages').then((m) => ({ default: m.StatsPage }))));
@@ -196,6 +199,9 @@ export function App() {
             <Route path="admin/audit" element={<RequireAuth><RequireRole roles={['super_admin']}><AuditPage /></RequireRole></RequireAuth>} />
             <Route path="admin/population" element={<RequireAuth><RequireAnyAdmin><PopulationPage /></RequireAnyAdmin></RequireAuth>} />
             <Route path="admin/duties" element={<RequireAuth><RequireAnyAdmin><DutiesPage /></RequireAnyAdmin></RequireAuth>} />
+            <Route path="admin/settlements" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary']}><SettlementsPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/accounts" element={<RequireAuth><RequireRole roles={['super_admin']}><AccountsAdminPage /></RequireRole></RequireAuth>} />
+            <Route path="admin/overview" element={<RequireAuth><RequireRole roles={['barangay_admin', 'secretary', 'treasurer']}><OverviewPage /></RequireRole></RequireAuth>} />
             <Route path="admin/team" element={<RequireAuth><RequireRole roles={['super_admin']}><TeamPage /></RequireRole></RequireAuth>} />
             <Route path="admin/settings" element={<RequireAuth><RequireRole roles={['super_admin']}><BarangaySettingsPage /></RequireRole></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />

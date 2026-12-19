@@ -41,6 +41,7 @@ export type RequestItem = {
   fee: number | null;
   fee_locked: boolean;
   or_number: string | null;
+  paid_at?: string | null;
   review_note: string | null;
   /** Parts staff asked to fix; empty means the whole form. */
   change_fields?: string[];
@@ -410,6 +411,7 @@ export function RequestDetailPage() {
         {(r.purposes.length > 0 || r.other_purpose) && <p><span className="font-semibold">Purpose:</span> {[...r.purposes, r.other_purpose].filter(Boolean).join(', ')}</p>}
         {r.exemption && <p><span className="font-semibold">Exemption:</span> {r.exemption.name} ({r.exemption.status === 'claimed' ? 'being checked' : r.exemption.status})</p>}
         <p><span className="font-semibold">Fee:</span> {r.fee && r.fee > 0 ? peso(r.fee) : 'None'}{r.fee_locked ? '' : ' (final amount set on approval)'}</p>
+        {r.fee !== null && r.fee > 0 && ['approved', 'ready', 'released'].includes(r.raw_status ?? '') && <p><span className="font-semibold">Payment:</span> {r.paid_at ? <span className="font-semibold text-ok">Paid{r.or_number ? ` · OR ${r.or_number}` : ''}</span> : <span className="font-semibold text-warn">Not paid yet: pay at the barangay hall</span>}</p>}
         {r.assisted && <p className="text-sm text-muted">Filed at the barangay hall with staff help.</p>}
       </div>
 

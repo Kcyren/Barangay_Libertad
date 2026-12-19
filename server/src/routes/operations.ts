@@ -118,7 +118,7 @@ async function buildStats(req: Request, month: string) {
 }
 
 operationsRouter.get('/manage/stats', async (req, res) => {
-  if (!req.auth!.managedOfficeIds.length) throw forbidden();
+  if (!req.auth!.managedOfficeIds.length && !hasRole(req, 'treasurer')) throw forbidden();
   const { month, format } = parse(monthParam, req.query);
   const m = month ?? todayIso().slice(0, 7);
   const stats = await buildStats(req, m);
@@ -297,4 +297,76 @@ operationsRouter.post('/manage/exports/link', requireRole('barangay_admin', 'sup
   if (error || !data) throw notFound('File not found.');
   await audit(req, 'export.downloaded', { type: 'export', id: null }, { path });
   res.json({ url: data.signedUrl });
+});
+
+// ---------------------------------------------------------------------------
+// Barangay overview for the Punong Barangay, Secretary and Treasurer:
+// population, blotter, income and requests for one year. Counts only, no names.
+// ---------------------------------------------------------------------------
+operationsRouter.get('/manage/overview', requireAuth, requireProfile, requireRole(...RECORDS, 'treasurer'), async (req, res) => {
+  const { year } = parse(z.object({ year: z.coerce.number().int().min(2020).max(2100).optional() }), req.query);
+  const y = year ?? Number(todayIso().slice(0, 4));
+  const from = `${y}-01-01`;
+  const to = `${y + 1}-01-01`;
+  const months = Array.from({ length: 12 }, (_, i) => i);
+  const monthOf = (d: string) => Number(d.slice(5, 7)) - 1;
+  const seeRecords = hasRole(req, ...RECORDS);
+  const seeMoney = hasRole(req, 'barangay_admin', 'treasurer');
+
+  const [pop, changes, added, cases, money, reqs] = await Promise.all([
+    seeRecords ? db.rpc('population_stats') : Promise.resolve({ data: null, error: null }),
+    seeRecords ? db.from('residents').select('status, status_date').in('status', ['deceased', 'moved_out']).gte('status_date', from).lt('status_date', to) : Promise.resolve({ data: [], error: null }),
+    seeRecords ? db.from('residents').select('created_at').gte('created_at', from).lt('created_at', to) : Promise.resolve({ data: [], error: null }),
+    seeRecords ? db.from('resident_reports').select('category, status, created_at').in('category', ['blotter', 'mediation']).gte('created_at', from).lt('created_at', to) : Promise.resolve({ data: [], error: null }),
+    seeMoney ? db.from('fund_entries').select('kind, amount, entry_date, voided_at').gte('entry_date', from).lt('entry_date', to).limit(10000) : Promise.resolve({ data: [], error: null }),
+    db.from('document_requests').select('status, created_at, is_void').gte('created_at', from).lt('created_at', to).limit(10000),
+  ]);
+
+  const ch = (check(changes) ?? []) as { status: string; status_date: string }[];
+  const ad = (check(added) ?? []) as { created_at: string }[];
+  const cs = (check(cases) ?? []) as { category: string; status: string; created_at: string }[];
+  const mo = ((check(money) ?? []) as { kind: string; amount: number; entry_date: string; voided_at: string | null }[]).filter((m) => !m.voided_at);
+  const rq = ((check(reqs) ?? []) as { status: string; created_at: string; is_void: boolean }[]).filter((r) => !r.is_void);
+  const closed = (s: string) => ['resolved', 'closed', 'settled', 'rejected'].includes(s);
+
+  res.json({
+    year: y,
+    population: seeRecords
+      ? {
+          stats: check(pop),
+          by_month: months.map((m) => ({
+            added: ad.filter((r) => monthOf(r.created_at) === m).length,
+            deceased: ch.filter((r) => r.status === 'deceased' && monthOf(r.status_date) === m).length,
+            moved_out: ch.filter((r) => r.status === 'moved_out' && monthOf(r.status_date) === m).length,
+          })),
+        }
+      : null,
+    blotter: seeRecords
+      ? {
+          total: cs.length,
+          open: cs.filter((c) => !closed(c.status)).length,
+          resolved: cs.filter((c) => closed(c.status)).length,
+          blotter: cs.filter((c) => c.category === 'blotter').length,
+          mediation: cs.filter((c) => c.category === 'mediation').length,
+          by_month: months.map((m) => cs.filter((c) => monthOf(c.created_at) === m).length),
+        }
+      : null,
+    money: seeMoney
+      ? {
+          income: mo.filter((m) => m.kind === 'income').reduce((s, m) => s + Number(m.amount), 0),
+          expense: mo.filter((m) => m.kind === 'expense').reduce((s, m) => s + Number(m.amount), 0),
+          by_month: months.map((m) => ({
+            income: mo.filter((x) => x.kind === 'income' && monthOf(x.entry_date) === m).reduce((s, x) => s + Number(x.amount), 0),
+            expense: mo.filter((x) => x.kind === 'expense' && monthOf(x.entry_date) === m).reduce((s, x) => s + Number(x.amount), 0),
+          })),
+        }
+      : null,
+    requests: {
+      total: rq.length,
+      released: rq.filter((r) => ['released', 'completed'].includes(r.status)).length,
+      waiting: rq.filter((r) => ['submitted', 'under_review', 'approved', 'ready'].includes(r.status)).length,
+      denied: rq.filter((r) => r.status === 'denied').length,
+      by_month: months.map((m) => rq.filter((r) => monthOf(r.created_at) === m).length),
+    },
+  });
 });

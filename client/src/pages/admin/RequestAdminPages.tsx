@@ -90,6 +90,7 @@ export function RequestManagePage() {
   const [exemption, setExemption] = useState<'' | 'approve' | 'reject'>('');
   const [checks, setChecks] = useState({ id_checked: false, fee_recorded: false, signed_and_thumbmarked: false, dry_seal_applied: false });
   const [orNumber, setOrNumber] = useState('');
+  const [payOr, setPayOr] = useState('');
   const [busy, setBusy] = useState(false);
   const [fixParts, setFixParts] = useState<string[]>([]);
   const load = useCallback(() => {
@@ -111,6 +112,21 @@ export function RequestManagePage() {
       setError(errorMessage(err));
     }
     setBusy(false);
+  }
+
+  async function markPaid(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/manage/requests/${id}/paid`, { method: 'POST', json: { or_number: payOr } });
+      setPayOr('');
+      load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function release(e: FormEvent) {
@@ -182,9 +198,23 @@ export function RequestManagePage() {
             </p>
           )}
           {r.or_number && <p><span className="font-semibold">OR no.:</span> {r.or_number}</p>}
+          {r.fee !== null && r.fee > 0 && <p><span className="font-semibold">Payment:</span> {r.paid_at ? <span className="font-semibold text-ok">Paid {formatDateTime(r.paid_at)}</span> : <span className="font-semibold text-warn">Not paid yet</span>}</p>}
           {r.valid_until && <p><span className="font-semibold">Valid until:</span> {formatDate(r.valid_until)}</p>}
         </div>
       </div>
+
+      {r.fee !== null && r.fee > 0 && !r.paid_at && ['approved', 'ready'].includes(s) && (
+        <form onSubmit={markPaid} className="card space-y-3 border-l-4 border-l-warn">
+          <h2 className="text-lg font-semibold">Payment at the hall</h2>
+          <p className="text-sm text-muted">When the resident pays {peso(r.fee)}, write the official receipt number and tap Mark as paid. The money is added to the funds board.</p>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field id="pay-or" label="Official receipt (OR) number">
+              <input id="pay-or" required maxLength={40} className="field-input max-w-xs" value={payOr} onChange={(e) => setPayOr(e.target.value)} />
+            </Field>
+            <button className="btn-primary" disabled={busy || !payOr.trim()}>Mark as paid</button>
+          </div>
+        </form>
+      )}
 
       {['submitted', 'under_review', 'approved'].includes(s) && (
         <div className="card space-y-3">
@@ -243,7 +273,7 @@ export function RequestManagePage() {
               <input type="checkbox" className="h-5 w-5" checked={checks[k]} onChange={(e) => setChecks((c) => ({ ...c, [k]: e.target.checked }))} /> {l}
             </label>
           ))}
-          {r.fee !== null && r.fee > 0 && (
+          {r.fee !== null && r.fee > 0 && !r.paid_at && (
             <Field id="or" label="Official receipt number">
               <input id="or" required maxLength={40} className="field-input max-w-xs" value={orNumber} onChange={(e) => setOrNumber(e.target.value)} />
             </Field>

@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { db } from '../supabase.js';
-import { canManageOffice, hasRole, requireAuth, requireProfile, RECORDS } from '../middleware/auth.js';
+import { canManageOffice, hasRole, requireAuth, requireProfile, requireRole, RECORDS } from '../middleware/auth.js';
 import { badRequest, check, conflict, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { audit, notify } from '../lib/audit.js';
@@ -518,4 +518,31 @@ residentReportsRouter.post('/manage/kp-cases/:id/stage', ...kpStaff, async (req,
   await kpLog(req, r, [STAGE_TEXT[input.stage], input.note].filter(Boolean).join(' '), newStatus !== r.status ? newStatus : undefined);
   await audit(req, 'kp.stage', { type: 'kp_case', id: c.id }, { case_no: c.case_no, from: c.stage, to: input.stage });
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Settlement schedule (Katarungang Pambarangay): hearings today, scheduled,
+// open cases with no hearing yet, and settled cases. Barangay office only.
+// ---------------------------------------------------------------------------
+residentReportsRouter.get('/manage/settlements', requireAuth, requireProfile, requireRole(...RECORDS), async (_req, res) => {
+  const cases = check(
+    await db.from('kp_cases').select('id, report_id, case_no, nature, stage, settlement_date, certificate_no, created_at, resident_reports(report_number, title)').order('created_at', { ascending: false }).limit(500),
+  ) as unknown as { id: string; report_id: string; case_no: string; nature: string | null; stage: string; settlement_date: string | null; certificate_no: string | null; created_at: string; resident_reports: { report_number: string; title: string } | null }[];
+  const ids = cases.map((c) => c.id);
+  const hearings = ids.length
+    ? (check(await db.from('kp_hearings').select('id, case_id, kind, scheduled_at, place, status').in('case_id', ids).order('scheduled_at')) as { id: string; case_id: string; kind: string; scheduled_at: string; place: string; status: string }[])
+    : [];
+  const manila = (d: Date) => new Date(d.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const today = manila(new Date());
+  const open = (s: string) => !['settled', 'certificate_issued', 'dismissed', 'withdrawn'].includes(s);
+  const caseOf = new Map(cases.map((c) => [c.id, c]));
+  const shape = (c: (typeof cases)[number]) => ({ id: c.id, report_id: c.report_id, case_no: c.case_no, nature: c.nature, stage: c.stage, title: c.resident_reports?.title ?? '', report_number: c.resident_reports?.report_number ?? '', settlement_date: c.settlement_date, certificate_no: c.certificate_no, created_at: c.created_at });
+  const upcoming = hearings.filter((h) => h.status === 'scheduled' && manila(new Date(h.scheduled_at)) >= today);
+  const withHearing = new Set(upcoming.map((h) => h.case_id));
+  res.json({
+    today: upcoming.filter((h) => manila(new Date(h.scheduled_at)) === today).map((h) => ({ ...h, case: shape(caseOf.get(h.case_id)!) })),
+    scheduled: upcoming.filter((h) => manila(new Date(h.scheduled_at)) > today).map((h) => ({ ...h, case: shape(caseOf.get(h.case_id)!) })),
+    unscheduled: cases.filter((c) => open(c.stage) && !withHearing.has(c.id)).map(shape),
+    settled: cases.filter((c) => c.stage === 'settled' || c.stage === 'certificate_issued').map(shape),
+  });
 });

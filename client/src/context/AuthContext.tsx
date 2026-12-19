@@ -29,6 +29,7 @@ function applyToDocument(prefs: Partial<Preferences>) {
   root.dataset.textSize = prefs.text_size ?? 'normal';
   root.dataset.contrast = prefs.high_contrast ? 'high' : 'normal';
   root.dataset.dataSaver = prefs.data_saver ? 'on' : 'off';
+  root.dataset.theme = localStorage.getItem('brgy-theme') === 'dark' ? 'dark' : 'light';
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -75,6 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      // Sign-in history (the server ignores repeats within 30 minutes).
+      if (event === 'SIGNED_IN' && s) setTimeout(() => void api('/me/sessions', { method: 'POST' }).catch(() => undefined), 0);
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
         // Defer: calling Supabase inside this callback can deadlock the auth client.
         setTimeout(() => void loadMe(s), 0);

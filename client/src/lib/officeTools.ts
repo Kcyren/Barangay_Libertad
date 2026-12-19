@@ -45,6 +45,7 @@ export function useOfficeGroups(): OfficeGroup[] {
         tool(manages, '/admin/requests', 'Document requests', 'Hiling na dokumento', 'Clearances and certificates people asked for', 'Clearance at sertipikong hiniling', 'file'),
         tool(true, '/admin/desk', 'Help at the hall', 'Tulong sa hall', 'Make a request for someone who walked in', 'Gumawa ng hiling para sa pumunta sa hall', 'users'),
         tool(manages, '/admin/resident-reports', 'Problems reported', 'Inireport na problema', 'Broken lights, garbage, noise and other reports', 'Sirang ilaw, basura, ingay at iba pa', 'flag'),
+        tool(records, '/admin/settlements', 'Settlement schedule', 'Iskedyul ng pag-aayos', 'Hearings today, scheduled, not yet scheduled, settled', 'Pagdinig ngayon, nakaiskedyul, wala pa, naayos', 'users'),
         tool(health, '/admin/medicines', 'Medicines', 'Mga gamot', 'Health center stock and medicine requests', 'Stock ng health center at hiling na gamot', 'heart'),
         tool(health, '/admin/pets', 'Pets', 'Mga alagang hayop', 'Dogs, cats and rabies shots', 'Aso, pusa at bakuna sa rabies', 'heart'),
         tool(records, '/admin/pickup-slots', 'Pickup times', 'Oras ng pagkuha', 'Days and times people can claim papers', 'Araw at oras ng pagkuha ng papeles', 'grid'),
@@ -60,6 +61,7 @@ export function useOfficeGroups(): OfficeGroup[] {
         tool(money, '/admin/funds', 'Payments and funds', 'Bayarin at pondo', 'Money in and out, shown on the public board', 'Pumasok at lumabas na pera, nasa pampublikong board', 'chart'),
         tool(manages, '/admin/distributions', 'Aid and sign-ups', 'Ayuda at pagpaparehistro', 'Relief goods, school supplies, program sign-ups', 'Relief goods, gamit pang-eskwela, pagpaparehistro', 'gift'),
         tool(records, '/admin/programs', '4Ps and aid lists', '4Ps at listahan ng tulong', 'Who gets 4Ps and other help', 'Sino ang tumatanggap ng 4Ps at iba pang tulong', 'gift'),
+        tool(records || money, '/admin/overview', 'Barangay overview', 'Kabuuang tanaw', 'Population, blotter, income and requests for the year', 'Populasyon, blotter, kita at hiling sa taon', 'chart'),
         tool(manages || money, '/admin/stats', 'Monthly summary', 'Buwanang buod', 'Numbers for your monthly report', 'Bilang para sa buwanang ulat', 'chart'),
       ],
     },
@@ -94,6 +96,7 @@ export function useOfficeGroups(): OfficeGroup[] {
       sub: t('Settings, roles and history', 'Setting, tungkulin at kasaysayan'),
       tools: [
         tool(records || money, '/admin/request-types', 'Papers and fees', 'Papeles at bayad', 'What people can ask for, and the fee', 'Ano ang puwedeng hilingin, at ang bayad', 'settings'),
+        tool(sup, '/admin/accounts', 'Make accounts', 'Gumawa ng account', 'New sign-ins one by one or many at once; reset passwords', 'Bagong sign-in isa-isa o maramihan; i-reset ang password', 'user'),
         tool(sup, '/admin/team', 'Staff and roles', 'Staff at tungkulin', 'Give each office account its job', 'Bigyan ng trabaho ang bawat account', 'users'),
         tool(sup, '/admin/settings', 'Barangay details', 'Detalye ng barangay', 'Name, address and officials', 'Pangalan, tirahan at opisyal', 'settings'),
         tool(sup, '/admin/features', 'Turn parts on or off', 'Buksan o isara ang bahagi', 'Choose which parts of the website are used', 'Piliin kung aling bahagi ng website ang gagamitin', 'grid'),

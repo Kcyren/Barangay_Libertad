@@ -124,3 +124,34 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 @keyframes scan-sweep { 0% { top: 8%; } 50% { top: 90%; } 100% { top: 8%; } }
 .scan-line { top: 8%; animation: scan-sweep 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .scan-line { animation: none; top: 50%; } }
+
+/* Dark mode (My account > Appearance). Saved on this device only. */
+html[data-theme="dark"] {
+  --color-canvas: #0d1a14;
+  --color-surface: #15241c;
+  --color-ink: #e8f0eb;
+  --color-muted: #a9bdb1;
+  --color-line: #2a3d33;
+  --color-brand: #3f9a6b;
+  --color-brand-strong: #56b183;
+  --color-brand-soft: #1d3329;
+  --color-on-brand: #ffffff;
+  --color-gold-soft: #2c2616;
+  --color-gold-ink: #e0c27e;
+  --color-warn: #f0b860;
+  --color-warn-soft: #2c2312;
+  --color-danger: #f08a80;
+  --color-danger-soft: #2f1917;
+  --color-ok: #6fd3a0;
+  --color-ok-soft: #14291e;
+  color-scheme: dark;
+}
+html[data-theme="dark"] .card { border-color: var(--color-line); box-shadow: none; }
+html[data-theme="dark"] .btn-secondary { border-color: var(--color-line); color: var(--color-ink); }
+html[data-theme="dark"] .btn-secondary:hover { background: var(--color-brand-soft); }
+html[data-theme="dark"] .field-input { border-color: var(--color-line); }
+html[data-theme="dark"] .field-label { color: var(--color-muted); }
+html[data-theme="dark"] header.sticky { background: rgba(21, 36, 28, 0.96); border-color: var(--color-line); }
+html[data-theme="dark"] .bg-white { background-color: var(--color-surface); }
+html[data-theme="dark"] .text-ink { color: var(--color-ink); }
+html[data-theme="dark"] a.card:hover { border-color: #3f5a4b; }

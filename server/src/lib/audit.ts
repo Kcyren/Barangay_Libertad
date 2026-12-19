@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import { db } from '../supabase.js';
+import { sendPush } from './push.js';
 
 export async function audit(
   req: Request,
@@ -29,6 +30,7 @@ export async function notify(
     .from('notifications')
     .insert({ user_id: userId, type, title, body, reference_id: referenceId });
   if (error) console.error('notification failed', type, error.message);
+  await sendPush([userId], type, title, body, referenceId).catch(() => undefined);
 }
 
 /** One notification for many people (for example an emergency alert), in batches. */
@@ -44,4 +46,5 @@ export async function notifyMany(
     const { error } = await db.from('notifications').insert(rows);
     if (error) console.error('bulk notification failed', type, error.message);
   }
+  await sendPush(userIds, type, title, body, referenceId).catch(() => undefined);
 }

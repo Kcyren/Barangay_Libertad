@@ -32,6 +32,9 @@ badgesRouter.get('/admin/badges', requireAuth, requireProfile, requireRole(...AD
     add('/admin/resident-ids', db.from('resident_id_applications').select('id', head).eq('status', 'pending'));
     add('/admin/reverify', db.from('profiles').select('id', head).not('reverify_submitted_at', 'is', null));
     add('/admin/reports', db.from('reports').select('id', head).eq('status', 'open'));
+    // Settlement hearings set for today (Manila time).
+    const day = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    add('/admin/settlements', db.from('kp_hearings').select('id', head).eq('status', 'scheduled').gte('scheduled_at', `${day}T00:00:00+08:00`).lte('scheduled_at', `${day}T23:59:59+08:00`));
   }
   if (brgy || hasRole(req, 'sk_admin')) add('/admin/community', db.from('job_posts').select('id', head).eq('status', 'pending'));
   if (hasRole(req, 'health_admin', 'barangay_admin')) {

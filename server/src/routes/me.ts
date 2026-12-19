@@ -8,6 +8,9 @@ import { ageOn, normalizeName } from '../lib/age.js';
 import { idPhotoUpload, requireImage } from '../lib/uploads.js';
 import { isoDate, optionalText, parse } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
+import { pushEnabled, vapidPublicKey } from '../lib/push.js';
+import { createClient } from '@supabase/supabase-js';
+import { env } from '../env.js';
 
 export const meRouter = Router();
 
@@ -280,4 +283,82 @@ meRouter.get('/me/summary', requireAuth, requireProfile, async (req, res) => {
 meRouter.post('/me/feed-seen', requireAuth, requireProfile, async (req, res) => {
   check(await db.from('profiles').update({ feed_seen_at: new Date().toISOString() }).eq('id', req.auth!.userId));
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// My Account: phone notifications, account name (office accounts), sign-in email
+// ---------------------------------------------------------------------------
+
+meRouter.get('/push/key', (_req, res) => {
+  res.json({ key: pushEnabled ? vapidPublicKey : null });
+});
+
+const pushSub = z.object({
+  endpoint: z.url().max(1000),
+  keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }),
+});
+
+meRouter.post('/me/push', requireAuth, requireProfile, async (req, res) => {
+  const sub = parse(pushSub, req.body);
+  check(
+    await db.from('push_subscriptions').upsert(
+      { user_id: req.auth!.userId, endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, user_agent: String(req.headers['user-agent'] ?? '').slice(0, 200) },
+      { onConflict: 'endpoint' },
+    ),
+  );
+  res.json({ ok: true });
+});
+
+meRouter.post('/me/push/remove', requireAuth, async (req, res) => {
+  const { endpoint } = parse(z.object({ endpoint: z.string().max(1000) }), req.body);
+  check(await db.from('push_subscriptions').delete().eq('user_id', req.auth!.userId).eq('endpoint', endpoint));
+  res.json({ ok: true });
+});
+
+/** Office accounts can rename themselves. A resident's name is their legal name: the barangay changes it. */
+meRouter.put('/me/name', requireAuth, requireProfile, async (req, res) => {
+  if (!req.auth!.officeAccount) throw new HttpError(403, 'Your name is your legal name. To correct it, visit the barangay hall or message the office.');
+  const { full_name } = parse(z.object({ full_name: z.string().trim().min(2).max(120) }), req.body);
+  check(await db.from('profiles').update({ full_name }).eq('id', req.auth!.userId));
+  await audit(req, 'account.rename', { type: 'profile', id: req.auth!.userId }, { full_name });
+  res.json({ ok: true });
+});
+
+const emailLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+
+/** Change the sign-in email. Asks for the current password so nobody can take over an open phone. */
+meRouter.put('/me/email', emailLimiter, requireAuth, requireProfile, async (req, res) => {
+  const { email, password } = parse(z.object({ email: z.email().max(200), password: z.string().min(1).max(200) }), req.body);
+  const next = email.trim().toLowerCase();
+  const { data: user } = await db.auth.admin.getUserById(req.auth!.userId);
+  const current = user.user?.email ?? '';
+  if (next === current.toLowerCase()) throw badRequest('That is already your sign-in email.');
+  const checker = createClient(env.supabaseUrl, env.serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: wrong } = await checker.auth.signInWithPassword({ email: current, password });
+  if (wrong) throw badRequest('Your current password is not correct.');
+  const { error } = await db.auth.admin.updateUserById(req.auth!.userId, { email: next, email_confirm: true });
+  if (error) throw error.message.toLowerCase().includes('already') ? conflict('Another account already uses that email.') : badRequest(error.message);
+  check(await db.from('profiles').update({ email: next }).eq('id', req.auth!.userId));
+  await audit(req, 'account.email_change', { type: 'profile', id: req.auth!.userId }, {});
+  res.json({ ok: true });
+});
+
+/** "Chrome on Android" style name from the browser's user agent. */
+function deviceName(ua: string): string {
+  const os = /android/i.test(ua) ? 'Android' : /iphone|ipad/i.test(ua) ? 'iPhone/iPad' : /windows/i.test(ua) ? 'Windows' : /mac os/i.test(ua) ? 'Mac' : /linux/i.test(ua) ? 'Linux' : 'device';
+  const br = /edg\//i.test(ua) ? 'Edge' : /opr\//i.test(ua) ? 'Opera' : /fbav|fban/i.test(ua) ? 'Facebook app' : /chrome\//i.test(ua) ? 'Chrome' : /firefox\//i.test(ua) ? 'Firefox' : /safari\//i.test(ua) ? 'Safari' : 'Browser';
+  return `${br} on ${os}`;
+}
+
+meRouter.post('/me/sessions', requireAuth, async (req, res) => {
+  const device = deviceName(String(req.headers['user-agent'] ?? ''));
+  const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const { data: recent } = await db.from('login_sessions').select('id').eq('user_id', req.auth!.userId).eq('device', device).gte('created_at', since).limit(1);
+  if (!recent?.length) await db.from('login_sessions').insert({ user_id: req.auth!.userId, device, ip: req.ip ?? null });
+  res.json({ ok: true });
+});
+
+meRouter.get('/me/sessions', requireAuth, async (req, res) => {
+  const { data } = await db.from('login_sessions').select('created_at, device, ip').eq('user_id', req.auth!.userId).order('created_at', { ascending: false }).limit(10);
+  res.json(data ?? []);
 });

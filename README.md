@@ -115,6 +115,7 @@ More programs (for example Walang Gutom) are added as rows in `assistance_progra
 18. `20261218001700_fix_parts_and_messages.sql` (send a sign-up back to fix only some parts; staff messages on requests)
 19. `20261219001800_health_stock.sql` (health center medicine stock, warnings, public medicines page, medicine requests; run after 18)
 20. `20261219001900_separate_duties.sql` (Barangay Secretary and Treasurer roles, Punong Barangay-only approval for clearances and certificates; then run the seed again to add the secretary@ and treasurer@ accounts)
+21. `20261219002000_push_and_sessions.sql` (phone notifications, sign-in history, "paid at the hall" step for document requests). For phone notifications also add VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT to the server environment (Vercel)
 
 ## Deploying (Vercel free + Supabase free)
 
