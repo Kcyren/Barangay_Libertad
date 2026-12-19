@@ -11,6 +11,9 @@ type Tab = 'pending' | 'needs_changes' | 'for_printing' | 'printed' | 'released'
 type ListResponse = { applications: IdApplication[]; counts: Record<string, number>; punong_barangay_name: string | null; has_pb_signature: boolean };
 
 const TABS: Tab[] = ['pending', 'needs_changes', 'for_printing', 'printed', 'released', 'rejected'];
+/** Tabs where IDs can be ticked and printed together (new prints, or reprints). */
+const PRINT_TABS: Tab[] = ['for_printing', 'printed', 'released'];
+
 const SIZES = [
   { key: '63', label: '63.5 × 79 mm (2.5 × 3.1 in)', w: 63.5 },
   { key: '76', label: '76 × 95 mm (3 × 3.75 in)', w: 76.2 },
@@ -63,7 +66,7 @@ export function ResidentIdAdminPage() {
         {error && <div className="mt-4"><Alert tone="danger">{error}</Alert></div>}
         {!data && !error && <Spinner />}
 
-        {data && tab === 'for_printing' && apps.length > 0 && (
+        {data && PRINT_TABS.includes(tab) && apps.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-3">
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" checked={selected.size === apps.length} onChange={(e) => setSelected(e.target.checked ? new Set(apps.map((a) => a.id)) : new Set())} />
@@ -76,7 +79,7 @@ export function ResidentIdAdminPage() {
               </select>
             </label>
             <button className="btn-primary ml-auto" disabled={!selected.size} onClick={() => startPrint(apps.filter((a) => selected.has(a.id)))}>
-              🖨 {t('Print selected', 'I-print ang napili')} ({selected.size})
+              🖨 {tab === 'for_printing' ? t('Print selected', 'I-print ang napili') : t('Reprint selected', 'I-print muli ang napili')} ({selected.size})
             </button>
           </div>
         )}
@@ -86,7 +89,7 @@ export function ResidentIdAdminPage() {
         <ul className="mt-4 space-y-2">
           {apps.map((a) => (
             <li key={a.id} className={`card flex flex-wrap items-center gap-3 py-3 ${openId === a.id ? 'ring-2 ring-brand/30' : ''}`}>
-              {tab === 'for_printing' && (
+              {PRINT_TABS.includes(tab) && (
                 <input type="checkbox" aria-label={t('Select', 'Piliin')} checked={selected.has(a.id)} onChange={(e) => setSelected((s) => { const n = new Set(s); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; })} />
               )}
               {a.photo_url ? <img src={a.photo_url} alt="" className="h-12 w-11 rounded-md border border-line object-cover" /> : <span className="h-12 w-11 rounded-md bg-canvas" />}
@@ -328,15 +331,25 @@ function PrintSheet({ apps, settings, widthMm, onClose, onPrinted }: { apps: IdA
   const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A4 is 297 mm tall: 10 mm margins, and a 4 mm gap between rows of front-and-back pairs.
+  const perPage = Math.max(1, Math.floor((297 - 20 + 4) / (widthMm * 1.25 + 4)));
+  const pages = Math.ceil(apps.length / perPage);
   return (
     <>
       <div className="card space-y-3 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto text-lg font-bold">{t('Print preview', 'Silip bago i-print')} · {apps.length}</h2>
+          <h2 className="mr-auto text-lg font-bold">
+            {t('Print preview', 'Silip bago i-print')} · {apps.length} ID{apps.length === 1 ? '' : 's'} · {pages} {pages === 1 ? t('page', 'pahina') : t('pages', 'pahina')}
+          </h2>
           <button className="btn-primary" onClick={() => { window.print(); setAsked(true); }}>🖨 {t('Print now', 'I-print na')}</button>
           <button className="btn-secondary" onClick={onClose}>{t('Close', 'Isara')}</button>
         </div>
-        <p className="text-sm text-muted">{t('Use A4 or Letter, scale 100% (not "fit to page"). Cut along the border, have the resident put the right thumbmark on the back, then laminate.', 'Gumamit ng A4 o Letter, scale 100% (hindi "fit to page"). Gupitin sa gilid, ipa-thumbmark sa likod ang residente, saka i-laminate.')}</p>
+        <p className="text-sm text-muted">
+          {t(
+            `Use A4 paper, scale 100% (not "fit to page"). ${perPage} IDs fit on each page, front and back side by side. Cut along the border, have the resident put the right thumbmark on the back, then laminate.`,
+            `Gumamit ng A4, scale 100% (hindi "fit to page"). ${perPage} ID bawat pahina, magkatabi ang harap at likod. Gupitin sa gilid, ipa-thumbmark sa likod ang residente, saka i-laminate.`,
+          )}
+        </p>
         {asked && (
           <Alert tone="ok" title={t('Did the IDs print correctly?', 'Maayos bang na-print ang mga ID?')}>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -349,6 +362,8 @@ function PrintSheet({ apps, settings, widthMm, onClose, onPrinted }: { apps: IdA
         )}
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
+      {/* Margin 0 leaves no room for the browser's date, title and address; the sheet keeps its own 10 mm margin. */}
+      <style>{'@media print { @page { size: A4 portrait; margin: 0; } .id-print-sheet { padding: 10mm; } }'}</style>
       <div className="id-print-sheet flex flex-col gap-[4mm] print:block">
         {apps.map((a) => <PrintPair key={a.id} app={a} settings={settings} widthMm={widthMm} />)}
       </div>
