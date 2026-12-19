@@ -8,6 +8,7 @@ import { OfflineBanner } from './OfflineBanner';
 import { useOfficeGroups, type OfficeTool } from '../lib/officeTools';
 import { badgeText, useBadges } from '../lib/badges';
 import { ROLE_LABELS, ROLE_LABELS_FIL } from '../lib/types';
+import { useScrollReveal } from '../lib/scrollReveal';
 import { inAppBrowser, platform, promptInstall, useInstall } from '../lib/install';
 
 // Line icons from the Barangay Libertad UI design.
@@ -382,6 +383,7 @@ export function Layout() {
   const { t } = useLang();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  useScrollReveal(pathname);
   const crumb = useCrumb();
   const [open, setOpen] = useState(false);
   const s = bootstrap?.settings;

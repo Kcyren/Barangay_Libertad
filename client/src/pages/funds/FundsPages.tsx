@@ -52,39 +52,62 @@ export function FeesList({ linkToRequest = false }: { linkToRequest?: boolean })
   if (!data) return <Spinner />;
   const price = (paid: boolean, amount: number, unit?: string | null) =>
     paid ? (amount > 0 ? `${peso(amount)}${unit ? ` ${unit}` : ''}` : t('Paid (ask the hall)', 'May bayad (magtanong sa hall)')) : t('Free', 'Libre');
+  const pill = (paid: boolean, text: string) => (
+    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${paid ? 'bg-[#fbf3df] text-[#8a6a1f]' : 'bg-ok-soft text-ok'}`}>{text}</span>
+  );
+  const freeCount = data.documents.filter((d) => !d.requires_payment).length;
+  const tile = 'fee-card group flex h-full items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,52,36,0.05)]';
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <section>
-        <h3 className="mb-2 font-semibold">{t('Documents and certificates', 'Mga dokumento at sertipiko')}</h3>
-        <ul className="grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-2 md:[&>li:last-child:nth-child(odd)]:col-span-2">
-          {data.documents.map((d) => (
-            <li key={d.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 bg-surface px-4 py-2.5 transition-colors hover:bg-brand-soft/50">
-              {linkToRequest ? <Link to={`/services/request/${d.slug}`} className="text-brand underline">{d.name}</Link> : <span>{d.name}</span>}
-              <span className={d.requires_payment ? 'font-semibold' : 'rounded-full bg-ok-soft px-2.5 py-0.5 text-xs font-semibold text-ok'}>
-                {price(d.requires_payment, d.amount)}
-              </span>
-            </li>
-          ))}
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-semibold">{t('Documents and certificates', 'Mga dokumento at sertipiko')}</h3>
+          <p className="text-xs font-semibold text-muted">{t(`${freeCount} of ${data.documents.length} are free`, `${freeCount} sa ${data.documents.length} ang libre`)}</p>
+        </div>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {data.documents.map((d) => {
+            const inner = (
+              <>
+                <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand transition-colors group-hover:bg-brand group-hover:text-white">
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+                </span>
+                <span className="min-w-0 flex-1 text-[0.92rem] font-semibold leading-snug text-ink">{d.name}</span>
+                {pill(d.requires_payment, price(d.requires_payment, d.amount))}
+                {linkToRequest && (
+                  <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-brand opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="m9 6 6 6-6 6" /></svg>
+                )}
+              </>
+            );
+            return (
+              <li key={d.id}>
+                {linkToRequest ? <Link to={`/services/request/${d.slug}`} className={`${tile} hover:border-brand/40`}>{inner}</Link> : <div className={tile}>{inner}</div>}
+              </li>
+            );
+          })}
         </ul>
       </section>
       {data.items.length > 0 && (
         <section>
-          <h3 className="mb-2 font-semibold">{t('Other charges', 'Iba pang bayarin')}</h3>
-          <ul className="grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-2 md:[&>li:last-child:nth-child(odd)]:col-span-2">
+          <h3 className="mb-3 font-semibold">{t('Other charges', 'Iba pang bayarin')}</h3>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {data.items.map((i) => (
-              <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 bg-surface px-4 py-2.5 transition-colors hover:bg-brand-soft/50">
-                <span>
-                  {i.name}
-                  {i.description && <span className="block text-xs text-muted">{i.description}</span>}
-                </span>
-                <span className={i.requires_payment ? 'font-semibold' : 'rounded-full bg-ok-soft px-2.5 py-0.5 text-xs font-semibold text-ok'}>
-                  {price(i.requires_payment, i.amount, i.unit)}
-                </span>
+              <li key={i.id}>
+                <div className={tile}>
+                  <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#fbf3df] text-[#8a6a1f]">
+                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.92rem] font-semibold leading-snug text-ink">{i.name}</span>
+                    {i.description && <span className="block text-xs text-muted">{i.description}</span>}
+                  </span>
+                  {pill(i.requires_payment, price(i.requires_payment, i.amount, i.unit))}
+                </div>
               </li>
             ))}
           </ul>
         </section>
       )}
+
       <p className="text-xs text-muted">{t('Pay only at the barangay hall and always ask for an official receipt (OR). Seniors, PWDs, indigents and others may be exempt for some documents.', 'Magbayad lang sa barangay hall at laging humingi ng opisyal na resibo (OR). Ang senior, PWD, indigent at iba pa ay maaaring libre sa ilang dokumento.')}</p>
     </div>
   );
