@@ -111,11 +111,19 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .sidebar-scroll { scrollbar-color: #2b6148 transparent; }
 .sidebar-scroll::-webkit-scrollbar-thumb { background: #2b6148; background-clip: content-box; }
 
-@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.page-in { animation: page-in 0.22s ease-out; }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.page-in { animation: page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+/* Top menu: soft color change on hover, a slight press when tapped. */
+.nav-pill { transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.25s ease, transform 0.15s ease; }
+.nav-pill:active { transform: scale(0.97); }
+/* Dropdown menus open with a short fade and slide. */
+@keyframes menu-pop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.menu-pop { animation: menu-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: top left; }
+/* Cards and buttons ease in and out instead of snapping. */
+.card, .btn-primary, .btn-secondary { transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease, transform 0.2s ease, color 0.2s ease; }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-in { animation: none; }
+  .page-in, .menu-pop { animation: none; }
   a.card:hover { transform: none; }
   * { transition: none !important; }
 }

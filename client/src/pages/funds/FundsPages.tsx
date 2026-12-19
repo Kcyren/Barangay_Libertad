@@ -56,9 +56,9 @@ export function FeesList({ linkToRequest = false }: { linkToRequest?: boolean })
     <div className="space-y-4">
       <section>
         <h3 className="mb-2 font-semibold">{t('Documents and certificates', 'Mga dokumento at sertipiko')}</h3>
-        <ul className="divide-y divide-line rounded-lg border border-line">
+        <ul className="grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-2 md:[&>li:last-child:nth-child(odd)]:col-span-2">
           {data.documents.map((d) => (
-            <li key={d.id} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2">
+            <li key={d.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 bg-surface px-4 py-2.5 transition-colors hover:bg-brand-soft/50">
               {linkToRequest ? <Link to={`/services/request/${d.slug}`} className="text-brand underline">{d.name}</Link> : <span>{d.name}</span>}
               <span className={d.requires_payment ? 'font-semibold' : 'rounded-full bg-ok-soft px-2.5 py-0.5 text-xs font-semibold text-ok'}>
                 {price(d.requires_payment, d.amount)}
@@ -70,9 +70,9 @@ export function FeesList({ linkToRequest = false }: { linkToRequest?: boolean })
       {data.items.length > 0 && (
         <section>
           <h3 className="mb-2 font-semibold">{t('Other charges', 'Iba pang bayarin')}</h3>
-          <ul className="divide-y divide-line rounded-lg border border-line">
+          <ul className="grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-2 md:[&>li:last-child:nth-child(odd)]:col-span-2">
             {data.items.map((i) => (
-              <li key={i.id} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 bg-surface px-4 py-2.5 transition-colors hover:bg-brand-soft/50">
                 <span>
                   {i.name}
                   {i.description && <span className="block text-xs text-muted">{i.description}</span>}
