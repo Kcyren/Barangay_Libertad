@@ -187,6 +187,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
             {link('/officials', 'users', t('Officials directory', 'Talaan ng mga opisyal'))}
             {link('/transparency', 'grid', t('Transparency board', 'Bukas na talaan ng pondo'))}
             {link('/community', 'leaf', t('Community', 'Komunidad'))}
+            {link('/health/medicines', 'heart', t('Medicines', 'Mga gamot'))}
             {link('/about', 'shield', t('About', 'Tungkol sa amin'))}
           </nav>
         </>
@@ -205,6 +206,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
             {link('/contact', 'chat', t('My messages', 'Aking mga mensahe'))}
             {link('/transparency', 'grid', t('Transparency board', 'Bukas na talaan ng pondo'))}
             {link('/community', 'leaf', t('Community', 'Komunidad'))}
+            {link('/health/medicines', 'heart', t('Medicines', 'Mga gamot'))}
             {link('/about', 'shield', t('About', 'Tungkol sa amin'))}
           </nav>
           {heading(isAdmin ? t('Office work', 'Trabaho sa opisina') : t('My account', 'Aking account'))}
@@ -356,7 +358,10 @@ function TopNav() {
             {link('/services', 'file', t('Document requests', 'Hiling na dokumento'))}
             {link('/reports', 'flag', t('Resident reports', 'Ulat ng residente'))}
             {link('/programs', 'gift', t('Programs & distributions', 'Programa at ayuda'))}
-            {menu({ ...publicMore, items: [...(me?.profile ? [{ to: '/contact', icon: 'inbox', label: t('My messages', 'Aking mga mensahe'), sub: t('Messages with the barangay office', 'Mensahe sa opisina ng barangay') }] : []), ...publicMore.items] })}
+            {link('/transparency', 'grid', t('Transparency board', 'Bukas na talaan ng pondo'))}
+            {link('/community', 'leaf', t('Community', 'Komunidad'))}
+            {link('/health/medicines', 'heart', t('Medicines', 'Mga gamot'))}
+            {menu({ ...publicMore, items: [...(me?.profile ? [{ to: '/contact', icon: 'inbox', label: t('My messages', 'Aking mga mensahe'), sub: t('Messages with the barangay office', 'Mensahe sa opisina ng barangay') }] : []), ...publicMore.items.filter((x) => !['/transparency', '/community', '/health/medicines'].includes(x.to))] })}
             {isAdmin && (
               <>
                 <span aria-hidden className="mx-1 h-6 w-px bg-line" />

@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/age';
 import { Alert, PageHeader, Spinner } from '../../components/ui';
+import { useLang } from '../../lib/i18n';
 import { FeedbackBox, PickupPicker } from '../community/ResidentExtras';
 import { MessagesFromOffice } from '../../components/OfficeMessages';
 import { AssistedBanner, Field, peso, QrImage, ServiceStatus, Timeline, useAssisted, type TimelineItem } from '../../components/services';
@@ -325,6 +326,7 @@ type Detail = { request: RequestItem; events: TimelineItem[]; what_to_bring: str
 
 export function RequestDetailPage() {
   const { id } = useParams();
+  const { t } = useLang();
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
@@ -411,7 +413,7 @@ export function RequestDetailPage() {
         {(r.purposes.length > 0 || r.other_purpose) && <p><span className="font-semibold">Purpose:</span> {[...r.purposes, r.other_purpose].filter(Boolean).join(', ')}</p>}
         {r.exemption && <p><span className="font-semibold">Exemption:</span> {r.exemption.name} ({r.exemption.status === 'claimed' ? 'being checked' : r.exemption.status})</p>}
         <p><span className="font-semibold">Fee:</span> {r.fee && r.fee > 0 ? peso(r.fee) : 'None'}{r.fee_locked ? '' : ' (final amount set on approval)'}</p>
-        {r.fee !== null && r.fee > 0 && ['approved', 'ready', 'released'].includes(r.raw_status ?? '') && <p><span className="font-semibold">Payment:</span> {r.paid_at ? <span className="font-semibold text-ok">Paid{r.or_number ? ` · OR ${r.or_number}` : ''}</span> : <span className="font-semibold text-warn">Not paid yet: pay at the barangay hall</span>}</p>}
+        {r.fee !== null && r.fee > 0 && ['approved', 'ready', 'released'].includes(r.raw_status ?? '') && <p><span className="font-semibold">{t('Payment', 'Bayad')}:</span> {r.paid_at ? <span className="font-semibold text-ok">{t('Paid', 'Bayad na')}{r.or_number ? ` · OR ${r.or_number}` : ''}</span> : <span className="font-semibold text-warn">{t('Not paid yet: pay at the barangay hall', 'Hindi pa bayad: magbayad sa barangay hall')}</span>}</p>}
         {r.assisted && <p className="text-sm text-muted">Filed at the barangay hall with staff help.</p>}
       </div>
 

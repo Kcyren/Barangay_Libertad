@@ -9,6 +9,7 @@ import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../context/AuthContext';
 
 const apiBase = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const MONTHS_FIL = ['Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo', 'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 type Fees = {
@@ -41,6 +42,7 @@ type Report = {
 // Fees list: what needs payment and what is free (guests can see it)
 // ---------------------------------------------------------------------
 export function FeesList({ linkToRequest = false }: { linkToRequest?: boolean }) {
+  const { t } = useLang();
   const [data, setData] = useState<Fees | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -49,11 +51,11 @@ export function FeesList({ linkToRequest = false }: { linkToRequest?: boolean })
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!data) return <Spinner />;
   const price = (paid: boolean, amount: number, unit?: string | null) =>
-    paid ? (amount > 0 ? `${peso(amount)}${unit ? ` ${unit}` : ''}` : 'Paid (ask the hall)') : 'Free';
+    paid ? (amount > 0 ? `${peso(amount)}${unit ? ` ${unit}` : ''}` : t('Paid (ask the hall)', 'May bayad (magtanong sa hall)')) : t('Free', 'Libre');
   return (
     <div className="space-y-4">
       <section>
-        <h3 className="mb-2 font-semibold">Documents and certificates</h3>
+        <h3 className="mb-2 font-semibold">{t('Documents and certificates', 'Mga dokumento at sertipiko')}</h3>
         <ul className="divide-y divide-line rounded-lg border border-line">
           {data.documents.map((d) => (
             <li key={d.id} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2">
@@ -67,7 +69,7 @@ export function FeesList({ linkToRequest = false }: { linkToRequest?: boolean })
       </section>
       {data.items.length > 0 && (
         <section>
-          <h3 className="mb-2 font-semibold">Other charges</h3>
+          <h3 className="mb-2 font-semibold">{t('Other charges', 'Iba pang bayarin')}</h3>
           <ul className="divide-y divide-line rounded-lg border border-line">
             {data.items.map((i) => (
               <li key={i.id} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-3 py-2">
@@ -83,7 +85,7 @@ export function FeesList({ linkToRequest = false }: { linkToRequest?: boolean })
           </ul>
         </section>
       )}
-      <p className="text-xs text-muted">Pay only at the barangay hall and always ask for an official receipt (OR). Seniors, PWDs, indigents and others may be exempt for some documents.</p>
+      <p className="text-xs text-muted">{t('Pay only at the barangay hall and always ask for an official receipt (OR). Seniors, PWDs, indigents and others may be exempt for some documents.', 'Magbayad lang sa barangay hall at laging humingi ng opisyal na resibo (OR). Ang senior, PWD, indigent at iba pa ay maaaring libre sa ilang dokumento.')}</p>
     </div>
   );
 }
@@ -101,18 +103,19 @@ function usePeriod() {
 }
 
 function PeriodPicker({ year, month, set }: ReturnType<typeof usePeriod>) {
+  const { t, lang } = useLang();
   const thisYear = new Date().getFullYear();
   const years = Array.from({ length: 6 }, (_, i) => thisYear - i);
   return (
     <div className="flex flex-wrap gap-2">
-      <label className="sr-only" htmlFor="fy">Year</label>
+      <label className="sr-only" htmlFor="fy">{t('Year', 'Taon')}</label>
       <select id="fy" className="field-input w-auto" value={year} onChange={(e) => set(Number(e.target.value), month)}>
         {years.map((y) => <option key={y} value={y}>{y}</option>)}
       </select>
-      <label className="sr-only" htmlFor="fm">Month</label>
+      <label className="sr-only" htmlFor="fm">{t('Month', 'Buwan')}</label>
       <select id="fm" className="field-input w-auto" value={month} onChange={(e) => set(year, e.target.value)}>
-        <option value="">Whole year</option>
-        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+        <option value="">{t('Whole year', 'Buong taon')}</option>
+        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{lang === 'fil' ? MONTHS_FIL[i] : m}</option>)}
       </select>
     </div>
   );
@@ -130,18 +133,20 @@ function useReport(year: number, month: string) {
   return { data, error, load, query };
 }
 
-function Totals({ t }: { t: Report['totals'] }) {
+function Totals({ t: tot }: { t: Report['totals'] }) {
+  const { t } = useLang();
   return (
     <div className="grid gap-3 sm:grid-cols-3">
-      <div className="card"><p className="text-sm text-muted">Money in</p><p className="text-2xl font-bold text-ok">{peso(t.income)}</p></div>
-      <div className="card"><p className="text-sm text-muted">Money out</p><p className="text-2xl font-bold text-danger">{peso(t.expense)}</p></div>
-      <div className="card"><p className="text-sm text-muted">Difference</p><p className="text-2xl font-bold">{peso(t.difference)}</p></div>
+      <div className="card"><p className="text-sm text-muted">{t('Money in', 'Pumasok na pera')}</p><p className="text-2xl font-bold text-ok">{peso(tot.income)}</p></div>
+      <div className="card"><p className="text-sm text-muted">{t('Money out', 'Lumabas na pera')}</p><p className="text-2xl font-bold text-danger">{peso(tot.expense)}</p></div>
+      <div className="card"><p className="text-sm text-muted">{t('Difference', 'Diperensya')}</p><p className="text-2xl font-bold">{peso(tot.difference)}</p></div>
     </div>
   );
 }
 
 function EntryList({ entries, onVoid }: { entries: Entry[]; onVoid?: (e: Entry) => void }) {
-  if (!entries.length) return <p className="text-muted">Nothing recorded for this period.</p>;
+  const { t } = useLang();
+  if (!entries.length) return <p className="text-muted">{t('Nothing recorded for this period.', 'Walang naitala sa panahong ito.')}</p>;
   return (
     <ul className="space-y-2">
       {entries.map((e) => (
@@ -150,19 +155,19 @@ function EntryList({ entries, onVoid }: { entries: Entry[]; onVoid?: (e: Entry) 
             <div className="min-w-0">
               <p className="font-semibold">
                 <span className={e.voided_at ? 'line-through' : ''}>{e.description}</span>
-                {e.automatic && <span className="ml-2 rounded-full bg-canvas px-2 py-0.5 text-xs font-normal text-muted">auto</span>}
+                {e.automatic && <span className="ml-2 rounded-full bg-canvas px-2 py-0.5 text-xs font-normal text-muted">{t('auto', 'awtomatiko')}</span>}
               </p>
               <p className="text-sm text-muted">
                 {formatDate(e.entry_date)} · {e.category}
-                {e.payee_or_source && ` · ${e.kind === 'income' ? 'From' : 'To'}: ${e.payee_or_source}`}
+                {e.payee_or_source && ` · ${e.kind === 'income' ? t('From', 'Mula kay') : t('To', 'Para kay')}: ${e.payee_or_source}`}
                 {e.reference_no && ` · Ref ${e.reference_no}`}
               </p>
-              {e.voided_at && <p className="text-sm text-danger">Voided: {e.void_reason}</p>}
-              {e.receipt_url && <a href={e.receipt_url} target="_blank" rel="noreferrer" className="text-sm text-brand underline">View receipt</a>}
+              {e.voided_at && <p className="text-sm text-danger">{t('Voided', 'Na-void')}: {e.void_reason}</p>}
+              {e.receipt_url && <a href={e.receipt_url} target="_blank" rel="noreferrer" className="text-sm text-brand underline">{t('View receipt', 'Tingnan ang resibo')}</a>}
             </div>
             <div className="text-right">
               <p className={`text-lg font-bold ${e.kind === 'income' ? 'text-ok' : 'text-danger'}`}>{e.kind === 'income' ? '+' : '−'}{peso(e.amount)}</p>
-              {onVoid && !e.voided_at && !e.automatic && <button className="btn-secondary mt-1 text-sm" onClick={() => onVoid(e)}>Void</button>}
+              {onVoid && !e.voided_at && !e.automatic && <button className="btn-secondary mt-1 text-sm" onClick={() => onVoid(e)}>{t('Void', 'I-void')}</button>}
             </div>
           </div>
         </li>
@@ -457,7 +462,7 @@ export function FundsPage() {
   const s = bootstrap?.settings;
   const income = (data?.by_category.filter((c) => c.kind === 'income') ?? []).sort((a, b) => b.total - a.total);
   const expense = (data?.by_category.filter((c) => c.kind === 'expense') ?? []).sort((a, b) => b.total - a.total);
-  const label = period.month ? `${MONTHS[Number(period.month) - 1]} ${period.year}` : t(`Fiscal year ${period.year}`, `Taong piskal ${period.year}`);
+  const label = period.month ? `${(lang === 'fil' ? MONTHS_FIL : MONTHS)[Number(period.month) - 1]} ${period.year}` : t(`Fiscal year ${period.year}`, `Taong piskal ${period.year}`);
   const place = [s?.municipality, s?.province].filter((x): x is string => !!x && !x.startsWith('Sample')).join(', ');
   const used = data && data.totals.income > 0 ? Math.round((data.totals.expense / data.totals.income) * 100) : null;
   const latest = data?.entries.reduce<string | null>((m, e) => (!m || e.entry_date > m ? e.entry_date : m), null);
@@ -583,20 +588,21 @@ export function FundsPage() {
 export function FundsAdminPage() {
   const [params, setParams] = useSearchParams();
   const canEdit = useAuth().hasRole('treasurer');
+  const { t } = useLang();
   const tab = params.get('tab') ?? 'record';
   const tabs = [
-    { key: 'record', label: 'Money in and out' },
-    { key: 'payments', label: 'Payment settings' },
+    { key: 'record', label: t('Money in and out', 'Pumasok at lumabas na pera') },
+    { key: 'payments', label: t('Payment settings', 'Settings ng bayarin') },
   ];
   return (
     <div className="space-y-4">
-      <PageHeader title="Payments and funds" subtitle="Everything here is shown to the public on the Barangay funds page." actions={<Link to="/community/funds" className="btn-secondary">Public page</Link>} />
+      <PageHeader title={t('Payments and funds', 'Bayarin at pondo')} subtitle={t('Everything here is shown to the public on the Barangay funds page.', 'Lahat ng narito ay makikita ng publiko sa pahina ng pondo ng barangay.')} actions={<Link to="/community/funds" className="btn-secondary">{t('Public page', 'Pampublikong pahina')}</Link>} />
       <div role="tablist" className="flex gap-2 overflow-x-auto pb-1">
-        {tabs.map((t) => (
-          <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'btn-primary whitespace-nowrap' : 'btn-secondary whitespace-nowrap'} onClick={() => setParams({ tab: t.key })}>{t.label}</button>
+        {tabs.map((x) => (
+          <button key={x.key} role="tab" aria-selected={tab === x.key} className={tab === x.key ? 'btn-primary whitespace-nowrap' : 'btn-secondary whitespace-nowrap'} onClick={() => setParams({ tab: x.key })}>{x.label}</button>
         ))}
       </div>
-      {!canEdit && <Alert tone="info" title="View only">Only the Barangay Treasurer can add money records, void them or change fees. You can look at everything here.</Alert>}
+      {!canEdit && <Alert tone="info" title={t('View only', 'Tingin lang')}>{t('Only the Barangay Treasurer can add money records, void them or change fees. You can look at everything here.', 'Ang Ingat-yaman lang ang puwedeng magdagdag o mag-void ng tala ng pera o magpalit ng bayad. Puwede mong tingnan ang lahat dito.')}</Alert>}
       {tab === 'record' && <RecordMoney readOnly={!canEdit} />}
       {tab === 'payments' && (canEdit ? <PaymentSettings /> : <fieldset disabled className="min-w-0"><PaymentSettings /></fieldset>)}
     </div>
@@ -606,6 +612,7 @@ export function FundsAdminPage() {
 function RecordMoney({ readOnly = false }: { readOnly?: boolean }) {
   const period = usePeriod();
   const { data, error, load, query } = useReport(period.year, period.month);
+  const { t } = useLang();
   const [cats, setCats] = useState<{ income: string[]; expense: string[] }>({ income: [], expense: [] });
   const [kind, setKind] = useState<'income' | 'expense'>('expense');
   const [busy, setBusy] = useState(false);
@@ -628,7 +635,7 @@ function RecordMoney({ readOnly = false }: { readOnly?: boolean }) {
     try {
       await api('/manage/funds', { method: 'POST', form });
       formEl.reset();
-      setMsg('Recorded. It now shows on the public funds page.');
+      setMsg(t('Recorded. It now shows on the public funds page.', 'Naitala na. Makikita na ito sa pampublikong pahina ng pondo.'));
       load();
     } catch (x) {
       setErr(errorMessage(x));
@@ -638,7 +645,7 @@ function RecordMoney({ readOnly = false }: { readOnly?: boolean }) {
   }
 
   async function voidEntry(entry: Entry) {
-    const reason = window.prompt(`Why void "${entry.description}" (${peso(entry.amount)})? This stays visible to the public.`);
+    const reason = window.prompt(t(`Why void "${entry.description}" (${peso(entry.amount)})? This stays visible to the public.`, `Bakit iv-void ang "${entry.description}" (${peso(entry.amount)})? Makikita pa rin ito ng publiko.`));
     if (!reason) return;
     try {
       await api(`/manage/funds/${entry.id}/void`, { method: 'POST', json: { reason } });
@@ -653,52 +660,52 @@ function RecordMoney({ readOnly = false }: { readOnly?: boolean }) {
   return (
     <div className="space-y-5">
       {!readOnly && <form onSubmit={submit} className="card space-y-3">
-        <h2 className="text-lg font-semibold">Record an entry</h2>
+        <h2 className="text-lg font-semibold">{t('Record an entry', 'Magtala ng pera')}</h2>
         {msg && <Alert tone="ok">{msg}</Alert>}
         {err && <Alert tone="danger">{err}</Alert>}
         <div className="flex gap-2">
-          <button type="button" className={kind === 'expense' ? 'btn-primary' : 'btn-secondary'} onClick={() => setKind('expense')}>Money out</button>
-          <button type="button" className={kind === 'income' ? 'btn-primary' : 'btn-secondary'} onClick={() => setKind('income')}>Money in</button>
+          <button type="button" className={kind === 'expense' ? 'btn-primary' : 'btn-secondary'} onClick={() => setKind('expense')}>{t('Money out', 'Lumabas na pera')}</button>
+          <button type="button" className={kind === 'income' ? 'btn-primary' : 'btn-secondary'} onClick={() => setKind('income')}>{t('Money in', 'Pumasok na pera')}</button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="f-cat" className="field-label">Category</label>
-            <input id="f-cat" name="category" required list="f-cats" className="field-input" placeholder="Choose or type" />
+            <label htmlFor="f-cat" className="field-label">{t('Category', 'Kategorya')}</label>
+            <input id="f-cat" name="category" required list="f-cats" className="field-input" placeholder={t('Choose or type', 'Pumili o mag-type')} />
             <datalist id="f-cats">{list.map((c) => <option key={c} value={c} />)}</datalist>
           </div>
           <div>
-            <label htmlFor="f-amt" className="field-label">Amount (₱)</label>
+            <label htmlFor="f-amt" className="field-label">{t('Amount (₱)', 'Halaga (₱)')}</label>
             <input id="f-amt" name="amount" type="number" min="0.01" step="0.01" required inputMode="decimal" className="field-input" />
           </div>
           <div className="sm:col-span-2">
-            <label htmlFor="f-desc" className="field-label">Description</label>
-            <input id="f-desc" name="description" required maxLength={300} className="field-input" placeholder={kind === 'expense' ? 'e.g. Streetlight bulbs for Purok 2' : 'e.g. Donation for feeding program'} />
+            <label htmlFor="f-desc" className="field-label">{t('Description', 'Paglalarawan')}</label>
+            <input id="f-desc" name="description" required maxLength={300} className="field-input" placeholder={kind === 'expense' ? t('e.g. Streetlight bulbs for Purok 2', 'hal. Bumbilya ng ilaw-poste sa Purok 2') : t('e.g. Donation for feeding program', 'hal. Donasyon para sa feeding program')} />
           </div>
           <div>
-            <label htmlFor="f-date" className="field-label">Date</label>
+            <label htmlFor="f-date" className="field-label">{t('Date', 'Petsa')}</label>
             <input id="f-date" name="entry_date" type="date" required max={today} defaultValue={today} className="field-input" />
           </div>
           <div>
-            <label htmlFor="f-ref" className="field-label">OR / voucher / check no. (optional)</label>
+            <label htmlFor="f-ref" className="field-label">{t('OR / voucher / check no. (optional)', 'Numero ng OR / voucher / tseke (hindi kailangan)')}</label>
             <input id="f-ref" name="reference_no" maxLength={60} className="field-input" />
           </div>
           <div>
-            <label htmlFor="f-who" className="field-label">{kind === 'expense' ? 'Paid to' : 'Received from'} (optional)</label>
+            <label htmlFor="f-who" className="field-label">{kind === 'expense' ? t('Paid to', 'Ibinayad kay') : t('Received from', 'Natanggap mula kay')} ({t('optional', 'hindi kailangan')})</label>
             <input id="f-who" name="payee_or_source" maxLength={120} className="field-input" />
           </div>
           <div>
-            <label htmlFor="f-rcpt" className="field-label">Receipt photo or PDF (optional, public)</label>
+            <label htmlFor="f-rcpt" className="field-label">{t('Receipt photo or PDF (optional, public)', 'Litrato o PDF ng resibo (hindi kailangan, pampubliko)')}</label>
             <input id="f-rcpt" name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="field-input" />
           </div>
         </div>
-        <p className="text-xs text-muted">Do not put residents' names or private details here: this is public. Document fees are added automatically when a document is released.</p>
-        <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Record'}</button>
+        <p className="text-xs text-muted">{t("Do not put residents' names or private details here: this is public. Document fees are added automatically when a document is released.", 'Huwag ilagay dito ang pangalan o pribadong detalye ng residente: pampubliko ito. Kusang naidadagdag ang bayad sa dokumento kapag naibigay ito.')}</p>
+        <button className="btn-primary" disabled={busy}>{busy ? t('Saving…', 'Sine-save…') : t('Record', 'Itala')}</button>
       </form>}
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <PeriodPicker {...period} />
-          <a className="btn-secondary" href={`${apiBase}/api/funds?${query}&format=csv`} download>Download (CSV)</a>
+          <a className="btn-secondary" href={`${apiBase}/api/funds?${query}&format=csv`} download>{t('Download (CSV)', 'I-download (CSV)')}</a>
         </div>
         {error && <Alert tone="danger">{error}</Alert>}
         {!data && !error && <Spinner />}
@@ -720,6 +727,7 @@ function PaymentSettings() {
   const [types, setTypes] = useState<DocType[] | null>(null);
   const [items, setItems] = useState<PaymentItem[] | null>(null);
   const [editing, setEditing] = useState<PaymentItem | null>(null);
+  const { t } = useLang();
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const load = useCallback(() => {
@@ -728,13 +736,13 @@ function PaymentSettings() {
   }, []);
   useEffect(load, [load]);
 
-  async function setDocFee(t: DocType, paid: boolean, amountText?: string) {
-    const amount = paid ? Number(amountText ?? window.prompt(`Fee for ${t.name} (₱):`, String(t.current_fee || '')) ?? NaN) : 0;
+  async function setDocFee(d: DocType, paid: boolean, amountText?: string) {
+    const amount = paid ? Number(amountText ?? window.prompt(t(`Fee for ${d.name} (₱):`, `Bayad para sa ${d.name} (₱):`), String(d.current_fee || '')) ?? NaN) : 0;
     if (paid && (!Number.isFinite(amount) || amount <= 0)) return;
     setErr('');
     try {
-      await api(`/manage/request-types/${t.id}/fee`, { method: 'POST', json: { amount, effective_from: new Date().toISOString().slice(0, 10) } });
-      setMsg(`${t.name}: ${amount > 0 ? peso(amount) : 'Free'} from today. Requests already approved keep their old fee.`);
+      await api(`/manage/request-types/${d.id}/fee`, { method: 'POST', json: { amount, effective_from: new Date().toISOString().slice(0, 10) } });
+      setMsg(`${d.name}: ${amount > 0 ? peso(amount) : t('Free', 'Libre')} ${t('from today. Requests already approved keep their old fee.', 'simula ngayon. Ang mga naaprubahang hiling ay mananatili sa dating bayad.')}`);
       load();
     } catch (x) {
       setErr(errorMessage(x));
@@ -751,7 +759,7 @@ function PaymentSettings() {
       if (id) await api(`/manage/payment-items/${id}`, { method: 'PUT', json });
       else await api('/manage/payment-items', { method: 'POST', json });
       setEditing(null);
-      setMsg('Saved.');
+      setMsg(t('Saved.', 'Na-save.'));
       load();
     } catch (x) {
       setErr(errorMessage(x));
@@ -763,22 +771,22 @@ function PaymentSettings() {
       {msg && <Alert tone="ok">{msg}</Alert>}
       {err && <Alert tone="danger">{err}</Alert>}
       <section className="card">
-        <h2 className="text-lg font-semibold">Documents and certificates</h2>
-        <p className="mb-3 text-sm text-muted">Choose which documents need payment. Fee history and exemptions are under <Link to="/admin/request-types" className="text-brand underline">Request types</Link>.</p>
+        <h2 className="text-lg font-semibold">{t('Documents and certificates', 'Mga dokumento at sertipiko')}</h2>
+        <p className="mb-3 text-sm text-muted">{t('Choose which documents need payment. Fee history and exemptions are under', 'Piliin kung aling dokumento ang may bayad. Ang kasaysayan ng bayad at mga exemption ay nasa')} <Link to="/admin/request-types" className="text-brand underline">{t('Request types', 'Mga uri ng hiling')}</Link>.</p>
         {!types ? <Spinner /> : (
           <ul className="divide-y divide-line">
-            {types.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>{t.name}</span>
+            {types.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{d.name}</span>
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{t.current_fee > 0 ? peso(t.current_fee) : 'Free'}</span>
-                  {t.current_fee > 0 ? (
+                  <span className="font-semibold">{d.current_fee > 0 ? peso(d.current_fee) : t('Free', 'Libre')}</span>
+                  {d.current_fee > 0 ? (
                     <>
-                      <button className="btn-secondary text-sm" onClick={() => setDocFee(t, true)}>Change fee</button>
-                      <button className="btn-secondary text-sm" onClick={() => setDocFee(t, false)}>Make free</button>
+                      <button className="btn-secondary text-sm" onClick={() => setDocFee(d, true)}>{t('Change fee', 'Palitan ang bayad')}</button>
+                      <button className="btn-secondary text-sm" onClick={() => setDocFee(d, false)}>{t('Make free', 'Gawing libre')}</button>
                     </>
                   ) : (
-                    <button className="btn-secondary text-sm" onClick={() => setDocFee(t, true)}>Needs payment</button>
+                    <button className="btn-secondary text-sm" onClick={() => setDocFee(d, true)}>{t('Needs payment', 'Gawing may bayad')}</button>
                   )}
                 </span>
               </li>
@@ -789,46 +797,46 @@ function PaymentSettings() {
 
       <section className="card">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Other charges</h2>
-          <button className="btn-primary" onClick={() => setEditing({ ...emptyItem })}>Add charge</button>
+          <h2 className="text-lg font-semibold">{t('Other charges', 'Iba pang bayarin')}</h2>
+          <button className="btn-primary" onClick={() => setEditing({ ...emptyItem })}>{t('Add charge', 'Magdagdag ng bayarin')}</button>
         </div>
         {editing && (
           <form onSubmit={saveItem} className="mb-4 grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label htmlFor="pi-name" className="field-label">Name</label>
+              <label htmlFor="pi-name" className="field-label">{t('Name', 'Pangalan')}</label>
               <input id="pi-name" required className="field-input" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="pi-desc" className="field-label">Description (optional)</label>
+              <label htmlFor="pi-desc" className="field-label">{t('Description (optional)', 'Paglalarawan (hindi kailangan)')}</label>
               <input id="pi-desc" className="field-input" value={editing.description ?? ''} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
             </div>
             <label className="flex min-h-11 items-center gap-3 sm:col-span-2">
               <input type="checkbox" className="h-5 w-5" checked={editing.requires_payment} onChange={(e) => setEditing({ ...editing, requires_payment: e.target.checked })} />
-              <span>Needs payment</span>
+              <span>{t('Needs payment', 'May bayad')}</span>
             </label>
             {editing.requires_payment && (
               <>
                 <div>
-                  <label htmlFor="pi-amt" className="field-label">Amount (₱)</label>
+                  <label htmlFor="pi-amt" className="field-label">{t('Amount (₱)', 'Halaga (₱)')}</label>
                   <input id="pi-amt" type="number" min="0" step="0.01" className="field-input" value={editing.amount} onChange={(e) => setEditing({ ...editing, amount: Number(e.target.value) })} />
                 </div>
                 <div>
-                  <label htmlFor="pi-unit" className="field-label">Per (optional)</label>
-                  <input id="pi-unit" className="field-input" placeholder="per hour, per day, each" value={editing.unit ?? ''} onChange={(e) => setEditing({ ...editing, unit: e.target.value })} />
+                  <label htmlFor="pi-unit" className="field-label">{t('Per (optional)', 'Bawat (hindi kailangan)')}</label>
+                  <input id="pi-unit" className="field-input" placeholder={t('per hour, per day, each', 'bawat oras, bawat araw, bawat isa')} value={editing.unit ?? ''} onChange={(e) => setEditing({ ...editing, unit: e.target.value })} />
                 </div>
               </>
             )}
             <div>
-              <label htmlFor="pi-cat" className="field-label">Group</label>
+              <label htmlFor="pi-cat" className="field-label">{t('Group', 'Grupo')}</label>
               <input id="pi-cat" required className="field-input" value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} />
             </div>
             <label className="flex min-h-11 items-center gap-3">
               <input type="checkbox" className="h-5 w-5" checked={editing.is_active ?? true} onChange={(e) => setEditing({ ...editing, is_active: e.target.checked })} />
-              <span>Show to the public</span>
+              <span>{t('Show to the public', 'Ipakita sa publiko')}</span>
             </label>
             <div className="flex gap-2 sm:col-span-2">
-              <button className="btn-primary">Save</button>
-              <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+              <button className="btn-primary">{t('Save', 'I-save')}</button>
+              <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>{t('Cancel', 'Kanselahin')}</button>
             </div>
           </form>
         )}
@@ -838,8 +846,8 @@ function PaymentSettings() {
               <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className={i.is_active ? '' : 'text-muted line-through'}>{i.name} <span className="text-xs text-muted">({i.category})</span></span>
                 <span className="flex items-center gap-2">
-                  <span className="font-semibold">{i.requires_payment ? `${peso(i.amount)}${i.unit ? ` ${i.unit}` : ''}` : 'Free'}</span>
-                  <button className="btn-secondary text-sm" onClick={() => setEditing({ ...i, amount: Number(i.amount) })}>Edit</button>
+                  <span className="font-semibold">{i.requires_payment ? `${peso(i.amount)}${i.unit ? ` ${i.unit}` : ''}` : t('Free', 'Libre')}</span>
+                  <button className="btn-secondary text-sm" onClick={() => setEditing({ ...i, amount: Number(i.amount) })}>{t('Edit', 'I-edit')}</button>
                 </span>
               </li>
             ))}

@@ -573,7 +573,7 @@ function ResidentsList({ preset, startAdding }: { preset: Partial<Filters>; star
           <Select label={t('Sex', 'Kasarian')} value={filters.sex} onChange={(v) => set('sex', v)} options={[['', t('All', 'Lahat')], ['male', t('Male', 'Lalaki')], ['female', t('Female', 'Babae')], ['unknown', t('Not recorded', 'Walang tala')]]} />
           <Select label={t('Age group', 'Grupo ng edad')} value={filters.age} onChange={(v) => set('age', v)} options={[['', t('All ages', 'Lahat ng edad')], ...AGE_OPTIONS.map(([k, en, fil]) => [k, t(en, fil)] as [string, string])]} />
           <Select label={t('Group', 'Grupo')} value={filters.flag} onChange={(v) => set('flag', v)} options={[['', t('Everyone', 'Lahat')], ...FLAG_OPTIONS.map(([k, en, fil]) => [k, t(en, fil)] as [string, string])]} />
-          <Select label="Status" value={filters.status} onChange={(v) => set('status', v)} options={[['active', t('Living here', 'Nakatira rito')], ['moved_out', t('Moved out', 'Lumipat')], ['deceased', t('Deceased', 'Pumanaw')]]} />
+          <Select label={t('Status', 'Katayuan')} value={filters.status} onChange={(v) => set('status', v)} options={[['active', t('Living here', 'Nakatira rito')], ['moved_out', t('Moved out', 'Lumipat')], ['deceased', t('Deceased', 'Pumanaw')]]} />
         </div>
         {active && <button className="text-xs font-semibold text-brand underline" onClick={() => { setQ(''); setFilters(NO_FILTERS); }}>{t('Clear filters', 'Alisin ang filter')}</button>}
       </div>

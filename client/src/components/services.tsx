@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import QRCode from 'qrcode';
 import { formatDateTime } from '../lib/age';
 import { supabase } from '../lib/supabase';
+import { useLang } from '../lib/i18n';
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   submitted: { label: 'Submitted', cls: 'bg-brand-soft text-brand' },
@@ -34,9 +35,12 @@ export function statusLabel(status: string) {
   return STATUS[status]?.label ?? status.replace(/_/g, ' ');
 }
 
+const STATUS_FIL: Record<string, string> = {submitted: 'Naipadala', under_review: 'Sinusuri', received: 'Natanggap', registered: 'Nakarehistro', assigned: 'Naitalaga', in_progress: 'Ginagawa', returned: 'Kailangang ayusin', waitlisted: 'Nasa waitlist', open: 'Bukas', approved: 'Aprubado', ready: 'Puwede nang kunin', answered: 'Nasagot', released: 'Naibigay na', claimed: 'Nakuha na', resolved: 'Naresolba', closed: 'Sarado', completed: 'Tapos na', draft: 'Draft', cancelled: 'Kinansela', expired: 'Expired', denied: 'Tinanggihan', rejected: 'Hindi tinanggap', void: 'Walang bisa'};
+
 export function ServiceStatus({ status }: { status: string }) {
+  const { lang } = useLang();
   const s = STATUS[status] ?? { label: status.replace(/_/g, ' '), cls: 'bg-canvas' };
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${s.cls}`}>{s.label}</span>;
+  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${s.cls}`}>{lang === 'fil' && STATUS_FIL[status] ? STATUS_FIL[status] : s.label}</span>;
 }
 
 export type TimelineItem = {
